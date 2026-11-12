@@ -172,5 +172,13 @@ int main(int argc, char **argv)
     const auto missingLayer = WindProfile::Calc(beams, now);
     if (!missingLayer || !missingLayer->winds[0] || !zero(*missingLayer->winds[0]) || missingLayer->winds[1]) return 26;
     if (!std::isnan(LidarForward::radialWind(hole, WorldModel(0, 90), 10, 10, 0))) return 27;
+    // 旋转求逆保留 SO3 类型，通用矩阵求逆仍返回 optional。
+    const auto rotation = SO3::exp(LinAlg::Vec3(0.2, -0.3, 0.4));
+    static_assert(std::is_same_v<decltype(rotation.inverseRotation()), SO3>);
+    static_assert(std::is_same_v<decltype(rotation.inverse()), std::optional<LinAlg::Mat3>>);
+    const auto cancelledRotation = rotation * rotation.inverseRotation();
+    for (int row = 0; row < 3; ++row)
+        for (int col = 0; col < 3; ++col)
+            if (std::abs(cancelledRotation(row, col) - (row == col ? 1.0 : 0.0)) > 1e-12) return 28;
     return 0;
 }

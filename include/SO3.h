@@ -35,12 +35,12 @@ public:
     SO3() : LinAlg::Mat3(LinAlg::Mat3::Identity()) {} // 单位朝向
 
     // 构造只走「保证正交」的路:轴角指数映射 / 把近似阵投影回最近旋转 / 拷贝既有 SO3。**不开放裸
-    // Mat3 构造**——随手给个 Mat3 未必正交,而 inverse()=转置、各种复合都依赖"本体恒正交"这条不变量
+    // Mat3 构造**——随手给个 Mat3 未必正交,而 inverseRotation()=转置、各种复合都依赖"本体恒正交"这条不变量
     // (否则转置≠逆、复合脱离 SO(3))。裸 Mat3→SO3 仅作私有,供已知正交的内部复合包装(见末尾)。
     [[nodiscard]] static SO3 exp(const LinAlg::Vec3 &rotvec) { return SO3(expmap(rotvec)); }       // 轴角(旋量/四元数同源)→旋转
     [[nodiscard]] static SO3 fromApprox(const LinAlg::Mat3 &m) { return SO3(nearestRotation(m)); } // 近似/带噪阵→最近旋转(Higham)；不查奇异 / 反射，调用方先自检（SiteCalibration 以 det 把关）
 
-    [[nodiscard]] SO3 inverse() const { return SO3(transpose()); } // 本体恒正交 → 转置即逆
+    [[nodiscard]] SO3 inverseRotation() const { return SO3(transpose()); } // 本体恒正交 → 转置即逆
     // 复合保型（左乘）：旋转不可交换，顺序固定。
     [[nodiscard]] SO3 operator*(const SO3 &o) const { return SO3(LinAlg::Mat3::operator*(o)); }
 
@@ -103,7 +103,7 @@ public:
     }     // 旋转对数（SO(3)→so(3)，弧度）
 
 private:
-    // 裸包装:仅供已知正交的内部路径(exp/fromApprox/operator*/inverse)用，不对外——外部进不来非正交阵。
+    // 裸包装:仅供已知正交的内部路径(exp/fromApprox/operator*/inverseRotation)用，不对外——外部进不来非正交阵。
     explicit SO3(const LinAlg::Mat3 &m) : LinAlg::Mat3(m) {}
 };
 

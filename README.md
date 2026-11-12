@@ -1,5 +1,9 @@
 # Algorithm
 
+2026-11-12 用户定：旋转求逆改名为 `SO3::inverseRotation()`，仍由转置生成 SO3；通用 `Mat3::inverse()` 的 optional 返回、公式和阈值不变。不保留旧名称转发，调用方应使用明确的旋转求逆入口。
+
+本轮改名验证：使用本地配套依赖，MSVC Release 增量构建及 CTest 2/2 通过。
+
 2026-11-12 用户定（常量求值与输入契约）：Vec3/Mat3 要求调用方提供有限的分量和标量，并保证中间运算及结果不溢出为非有限数；下标必须在 [0, 3) 内。本层不新增 NaN/Inf 检查。inverse 保留 |det| < 1e-15 的绝对阈值，nullopt 只表达该判据拒绝，不代表非法数值检测。构造、访问、基础算术及工厂补齐 constexpr/noexcept；C++20 下 norm 的 sqrt 与 inverse 的浮点 abs 未保证常量求值，这两口仅补 noexcept。Mat3::Zeros 简化为 return {}。
 
 本轮验证：MSVC Release /W4 /WX 增量构建、公开头编译及 CTest 2/2 通过；新增常量求值与 noexcept 编译期断言，保留原有求逆和阈值验证。

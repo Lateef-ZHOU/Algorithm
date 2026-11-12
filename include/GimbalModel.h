@@ -71,7 +71,7 @@ private:
 // （axis）。
 //
 // 「两个模型间换算」（世界 ↔ 云台）**不做成成员**——它是两台模型 + 一个安装朝向的关系，不属于
-// 任一模型；就是几行 SO3 复合（`toOrientation` / `inverse` / `fromOrientation`），住在持有安装标定的
+// 任一模型；就是几行 SO3 复合（`toOrientation` / `inverseRotation` / `fromOrientation`），住在持有安装标定的
 // 云台族基（GMBFamily::gimbalOf / worldOf）。
 // ============================================================
 class GimbalModel
@@ -102,7 +102,7 @@ public:
 
     // **本位形**的朝向（PoE 正向，通用）：R = ∏ exp(θ_i·û_i)，θ_i 取自各关节自己的当前值。
     // **无参**：位形就在自己身上。两个位形就是两个对象，换算写成
-    //     mounting.toOrientation().inverse() * worldTarget.toOrientation()
+    //     mounting.toOrientation().inverseRotation() * worldTarget.toOrientation()
     [[nodiscard]] SO3 toOrientation() const
     {
         constexpr double D2R = std::numbers::pi / 180.0;

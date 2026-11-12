@@ -12,6 +12,7 @@
 #include "WindField.h"
 #include "LidarForward.h"
 #include "SO3.h"
+#include "SiteCalibration.h"
 static_assert([] {
     constexpr SO3 identity;
     constexpr auto inverse = identity.inverseRotation();
@@ -26,12 +27,24 @@ static_assert(!std::is_convertible_v<SO3*, LinAlg::Mat3*>);
 static_assert(!std::is_convertible_v<const SO3&, const LinAlg::Mat3&>);
 template<class T> concept PublicMatrixMutation = requires(T &v) { v(0, 0) = 2.0; };
 static_assert(!PublicMatrixMutation<SO3>);
+static_assert(!PublicMatrixMutation<LinAlg::Mat3>);
+template<class T> concept WritableX = requires(T &v) { v.x() = 1.0; };
+template<class T> concept WritableY = requires(T &v) { v.y() = 1.0; };
+template<class T> concept WritableZ = requires(T &v) { v.z() = 1.0; };
+static_assert(!WritableX<LinAlg::Vec3> && !WritableY<LinAlg::Vec3> && !WritableZ<LinAlg::Vec3>);
+static_assert(std::is_copy_assignable_v<LinAlg::Mat3> && std::is_move_assignable_v<LinAlg::Mat3>);
+static_assert(std::is_copy_assignable_v<LinAlg::Vec3> && std::is_move_assignable_v<LinAlg::Vec3>);
+static_assert([] {
+    LinAlg::Vec3 v;
+    v = LinAlg::Vec3{1, 2, 3};
+    return v.x() == 1 && v.y() == 2 && v.z() == 3;
+}());
 static_assert(std::is_same_v<decltype(SO3{}.matrix()), LinAlg::Mat3>);
 static_assert([] {
     constexpr SO3 rotation;
     auto copy = rotation.matrix();
-    copy(0, 0) = 7;
-    return rotation.matrix()(0, 0) == 1 && noexcept(rotation.matrix());
+    copy = LinAlg::Mat3::Zeros();
+    return copy(0, 0) == 0 && rotation.matrix()(0, 0) == 1 && noexcept(rotation.matrix());
 }());
 static_assert(std::is_same_v<decltype(SO3::exp(LinAlg::Vec3{})), SO3>);
 static_assert(noexcept(SO3::exp(LinAlg::Vec3{})));
@@ -72,7 +85,7 @@ static_assert([] {
     constexpr LinAlg::Mat3 m(1, 2, 3, 0, 1, 4, 5, 6, 0);
     constexpr auto product = m * LinAlg::Mat3::Identity(), transpose = m.transpose(), twice = m * 2;
     auto mutableMatrix = LinAlg::Mat3::Zeros();
-    mutableMatrix(1, 2) = 7;
+    mutableMatrix = LinAlg::Mat3{0, 0, 0, 0, 0, 7, 0, 0, 0};
     return LinAlg::Vec3{}.norm2() == 0 && LinAlg::Vec3::Zeros().x() == 0
         && sum.x() == 5 && difference.y() == -3 && negated.z() == -3 && scaled.z() == 6
         && crossed.x() == -3 && LinAlg::Vec3::dot(a, b) == 32 && a.norm2() == 14
@@ -200,7 +213,7 @@ int main(int argc, char **argv)
         }
     }
     auto writable = matrix;
-    writable(1, 2) = 9;
+    writable = LinAlg::Mat3{1, 2, 3, 0, 1, 9, 5, 6, 0};
     if (writable(1, 2) != 9 || matrix(1, 2) != 4 || writable(2, 1) != 6) return 22;
     // 零矩阵和非零奇异矩阵都是正常矩阵，只是不存在逆。
     const LinAlg::Mat3 singular(1, 2, 3, 2, 4, 6, 0, 0, 0);
@@ -229,14 +242,16 @@ int main(int argc, char **argv)
             const auto inv = R.inverse();
             if (!inv) break;
             const auto transposedInv = inv->transpose();
-            LinAlg::Mat3 next;
+            std::array<double, 9> nextValues{};
             double diff = 0;
             for (int r = 0; r < 3; ++r)
                 for (int c = 0; c < 3; ++c) {
-                    next(r, c) = 0.5 * (R(r, c) + transposedInv(r, c));
-                    diff += std::abs(next(r, c) - R(r, c));
+                    nextValues[r * 3 + c] = 0.5 * (R(r, c) + transposedInv(r, c));
+                    diff += std::abs(nextValues[r * 3 + c] - R(r, c));
                 }
-            R = next;
+            R = LinAlg::Mat3{nextValues[0], nextValues[1], nextValues[2],
+                             nextValues[3], nextValues[4], nextValues[5],
+                             nextValues[6], nextValues[7], nextValues[8]};
             if (diff < 1e-12) break;
         }
         return R;
@@ -257,5 +272,27 @@ int main(int argc, char **argv)
         || SO3::exp(LinAlg::Vec3(1e-12, 0, 0)).matrix()(1, 2) != -std::sin(1e-12)) return 30;
     const double below = std::nextafter(1e-12, 0.0);
     if (a / below || a / -below) return 31;
+    // 多轴样本覆盖标定的外积、补秩及朝向求和；单轴保持原退化行为。
+    const auto base = SO3::exp(LinAlg::Vec3(0.1, -0.2, 0.3));
+    const auto offset = SO3::exp(LinAlg::Vec3(-0.05, 0.08, 0.02));
+    QList<SiteCalibration::Sample> samples;
+    for (int i = 0; i < 8; ++i) {
+        const auto gimbal = PanTiltModel(i * 40.0, (i % 2) * 40.0).toOrientation();
+        samples.append({gimbal, base * gimbal * offset});
+    }
+    const auto estimate = SiteCalibration::estimateFromSamples(samples);
+    if (!estimate.ok || !estimate.offsetResolved || estimate.residualDeg > 1e-5) return 32;
+    for (int r = 0; r < 3; ++r)
+        for (int c = 0; c < 3; ++c)
+            if (std::abs(estimate.base.matrix()(r, c) - base.matrix()(r, c)) > 1e-9
+                || std::abs(estimate.offset.matrix()(r, c) - offset.matrix()(r, c)) > 1e-9) return 33;
+    samples.clear();
+    for (int i = 0; i < 4; ++i) {
+        const auto gimbal = PanTiltModel(i * 30.0, 0.0).toOrientation();
+        samples.append({gimbal, base * gimbal});
+    }
+    const auto singleAxis = SiteCalibration::estimateFromSamples(samples);
+    if (!singleAxis.ok || singleAxis.offsetResolved || singleAxis.residualDeg > 1e-5) return 34;
+    if (SiteCalibration::estimateFromSamples({}).ok) return 35;
     return 0;
 }

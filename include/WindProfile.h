@@ -64,10 +64,13 @@ namespace WindProfile
         }
 
         LinAlg::Mat3 AtA = LinAlg::Mat3::Zeros();
-        for (int r = 0; r < 3; ++r)
-            for (int c = 0; c < 3; ++c)
-                for (int i = 0; i < N; ++i)
-                    AtA(r, c) += A[i * 3 + r] * A[i * 3 + c];
+        for (int i = 0; i < N; ++i)
+        {
+            const double x = A[i * 3], y = A[i * 3 + 1], z = A[i * 3 + 2];
+            AtA = AtA + LinAlg::Mat3{x * x, x * y, x * z,
+                                    y * x, y * y, y * z,
+                                    z * x, z * y, z * z};
+        }
 
         const auto AtA_inv = AtA.inverse();
         if (!AtA_inv) return {}; // 伪逆 (AᵀA)⁻¹ 奇异 → 几何退化

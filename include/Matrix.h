@@ -12,7 +12,7 @@
 // （指数映射、最近旋转、旋转对数、角 ↔ 朝向的约定）都在 SO3.h：本文件管裸矩阵，那个管旋转。
 //
 // Vec3 / Mat3 是**封装类**：数据私有，对外只给构造函数 + 访问器（Vec3 的 x()/y()/z()、
-// Mat3 的 operator()(r,c)）+ 运算。两者只存数值；Vec3 的缺测由调用方用 optional 表达，
+// Mat3 的 operator()(r,c)）+ 运算。分量只读，允许整体赋值；运算构造新值。Vec3 的缺测由调用方用 optional 表达，
 // 求逆失败和向量除法拒绝分别由 optional<Mat3> / optional<Vec3> 表达，不在对象内维护有效位。
 // 输入契约：调用方保证分量、标量有限，数值尺度使中间运算及结果保持有限；本层不做 NaN/Inf 检查。
 // Mat3 元素访问要求行列下标均在 [0, 3)；越界不属于本层可恢复错误。
@@ -74,9 +74,8 @@ namespace LinAlg
              const double a20, const double a21, const double a22) noexcept
             : std::array<double, 9>{a00, a01, a02, a10, a11, a12, a20, a21, a22} {}
 
-        // 元素访问器：const 读 / 非 const 读写（支持 M(r,c) += …）。
+        // 元素只按值读取；更新通过构造新矩阵及整体赋值完成。
         [[nodiscard]] constexpr double operator()(const int r, const int c) const noexcept { return (*this)[r * 3 + c]; }
-        [[nodiscard]] constexpr double &operator()(const int r, const int c) noexcept { return (*this)[r * 3 + c]; }
 
         // ---- 矩阵运算 ----
         [[nodiscard]] constexpr Mat3 operator+(const Mat3 &B) const noexcept

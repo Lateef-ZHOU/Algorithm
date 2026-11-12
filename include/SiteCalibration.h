@@ -85,24 +85,23 @@ public:
         {
             const Vec3 a = SO3::logRotation(Rm[i].transpose() * Rm[i + 1]);
             const Vec3 b = SO3::logRotation(Rg[i].transpose() * Rg[i + 1]);
-            const double bv[3] = {b.x(), b.y(), b.z()};
-            const double av[3] = {a.x(), a.y(), a.z()};
-            for (int r = 0; r < 3; ++r) // M += b·aᵀ（外积累加）
-                for (int c = 0; c < 3; ++c)
-                    M(r, c) += bv[r] * av[c];
+            M = M + Mat3{b.x() * a.x(), b.x() * a.y(), b.x() * a.z(),
+                         b.y() * a.x(), b.y() * a.y(), b.y() * a.z(),
+                         b.z() * a.x(), b.z() * a.y(), b.z() * a.z()}; // 外积累加
         }
         // 补秩（道理见文件头 ①）：M += cof(M) / ‖M‖。余因子阵的第 i 行 = M 另外两行的叉积（轮换序）。
         {
             const Vec3 r0{M(0, 0), M(0, 1), M(0, 2)}, r1{M(1, 0), M(1, 1), M(1, 2)}, r2{M(2, 0), M(2, 1), M(2, 2)};
             const Vec3 cof[3] = {Vec3::cross(r1, r2), Vec3::cross(r2, r0), Vec3::cross(r0, r1)};
             const double scale = std::sqrt(r0.norm2() + r1.norm2() + r2.norm2()); // ‖M‖（Frobenius 范数）
-            for (int r = 0; r < 3; ++r)
-                if (const auto correction = cof[r] / scale)
-                {
-                    M(r, 0) += correction->x();
-                    M(r, 1) += correction->y();
-                    M(r, 2) += correction->z();
-                }
+            // 三行共用同一除数与拒绝阈值；拒绝时整块保持不变。
+            if (const auto c0 = cof[0] / scale)
+            {
+                const Vec3 c1 = *(cof[1] / scale), c2 = *(cof[2] / scale);
+                M = M + Mat3{c0->x(), c0->y(), c0->z(),
+                             c1.x(), c1.y(), c1.z(),
+                             c2.x(), c2.y(), c2.z()};
+            }
         }
         Mat3 Roff = Mat3::Identity();
         const Mat3 cand = SO3::nearestRotation(M);
@@ -117,9 +116,7 @@ public:
         for (int i = 0; i < N; ++i)
         {
             const Mat3 Rbi = Rm[i] * (Rg[i] * Roff).transpose();
-            for (int r = 0; r < 3; ++r)
-                for (int c = 0; c < 3; ++c)
-                    S(r, c) += Rbi(r, c);
+            S = S + Rbi;
         }
         const Mat3 Rbase = SO3::nearestRotation(S);
         if (Rbase.determinant() < 0.5) return res; // 求和退化（朝向自相矛盾）→ 失败

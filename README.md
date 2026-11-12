@@ -1,5 +1,11 @@
 # Algorithm
 
+2026-11-12 用户定：Mat3 删除返回 double& 的可写元素入口，仅保留按值只读访问；Vec3 原本只有只读 x/y/z，不增设写口。两者保留整体复制/移动赋值，运算产生新值。WindProfile 的 AᵀA、SiteCalibration 的外积、补秩与朝向求和改用新矩阵构造和矩阵相加，保持各元素累加顺序、除法与求逆阈值、退化和失败行为。SO3 接口本轮不变。
+
+针对性验证覆盖分量不可写、整体可赋值、多轴合成姿态标定、单轴退化和空样本，并保留风廓线反演及缺测、奇异矩阵和极分解迭代回归。
+
+本轮结果：Windows / MSVC Release 增量构建及公开头独立编译通过，构建日志无编译警告；Algorithm 2/2、TaskCore 5/5、ChartCore 3/3（含界面冒烟）通过。下游使用本地 Algorithm 验证，未改远端固定版本，未推送。
+
 2026-11-12 用户定：SO3 改为 private 继承 Mat3，不再隐式转换为基类，也不公开矩阵元素写口或通用求逆。旋转复合保留 `operator*(const SO3&) -> SO3`，旋转求逆仍为 `inverseRotation()`。换基和标定算法的通用线代显式通过 `matrix()` 取得 Mat3 值副本；标定的求和、补秩及行列式判断不属于旋转复合，不把一般矩阵结果包装为 SO3。算法、阈值与 fromApprox 失败行为不变。
 
 验证：Windows / MSVC Release 增量构建、公开头编译通过；Algorithm 2/2、TaskCore 5/5、ChartCore 3/3 测试通过。新增编译期验证：不能转换为 Mat3 指针/引用、不能写元素、matrix 返回值且修改副本不影响原朝向。下游验证使用本地 Algorithm 覆盖，未更新远端固定版本，未推送。

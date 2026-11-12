@@ -68,7 +68,7 @@ namespace LinAlg
     {
     public:
         constexpr Mat3() noexcept : std::array<double, 9>{} {}
-        // 行优先 9 元素构造：让上层把矩阵式一步写出，如 transpose()/inverse() 及 expmap 的 return。
+        // 行优先 9 元素构造：让上层把矩阵式一步写出，如 transpose()/inverse() 及 SO3::exp 的构造。
         constexpr Mat3(const double a00, const double a01, const double a02,
              const double a10, const double a11, const double a12,
              const double a20, const double a21, const double a22) noexcept
@@ -151,7 +151,7 @@ namespace LinAlg
         [[nodiscard]] static constexpr Mat3 Identity() noexcept { return {1, 0, 0, 0, 1, 0, 0, 0, 1}; }
         [[nodiscard]] static constexpr Mat3 Zeros() noexcept { return {}; }
     };
-    // 注：SO(3) 流形工具（expmap / nearestRotation / logRotation）在 SO3.h——它们"知道矩阵是旋转"，
-    // 属旋转层；本头是零几何语义的纯线代。绕基轴的初等旋转不单列：它只是 expmap 的特例
-    // （绕 x̂ 转 a ≡ expmap(a·x̂)）。
+    // 注：SO(3) 流形工具（exp / nearestRotation / logRotation）在 SO3.h——它们"知道矩阵是旋转"，
+    // 属旋转层；本头是零几何语义的纯线代。绕基轴的初等旋转不单列：它只是 SO3::exp 的特例
+    // （绕 x̂ 转 a ≡ SO3::exp(a·x̂)）。
 } // namespace LinAlg

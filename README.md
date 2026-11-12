@@ -1,5 +1,9 @@
 # Algorithm
 
+2026-11-12 用户定：合并 SO3 的指数映射入口，仅保留直接返回 SO3 的 `exp`，删除 `expmap`。默认及内部包装构造、逆旋转和旋转复合补齐 `constexpr noexcept`；运行期数学函数补齐 `noexcept`。纠正角度单位、投影迭代退出、近 π 对数退化及重复投影注释；算法、阈值和失败行为保持。公开继承暂不调整，调用方仍须维护旋转矩阵约束；`fromApprox` 不承诺验证正交性或收敛。
+
+本轮验证：Windows / MSVC Release /W4 /WX 增量构建、公开头独立编译和 CTest 2/2 通过，补充 SO3 常量求值、返回类型与 noexcept 断言；保留旋转、近零边界和极分解回归。仅本地整理，未推送。
+
 2026-11-12：SO3::logRotation 用 std::clamp 将余弦值限定在 [-1, 1]，cosA 改为 const，并直接包含 <algorithm>；钳制和旋转计算行为不变。MSVC Release 增量构建、公开头编译及 CTest 2/2 通过。
 
 2026-11-12 用户定：Mat3 增加 constexpr/noexcept 的加减运算；nearestRotation 改用矩阵表达式，仍按元素绝对差之和判断收敛，保留 32 次上限、1e-12 收敛阈值及求逆失败时返回当前矩阵的行为。Vec3 除标量返回 optional<Vec3>，|除数| < 1e-12 返回 nullopt（正负边界均可除），沿用有限数输入契约，不增加 NaN/Inf 检查。expmap、logRotation 归一化和标定余因子归一化改用除法；标定补秩在尺度小于该阈值时跳过，取代原先仅排除零尺度的判据。不新增辅助接口。

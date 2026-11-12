@@ -11,6 +11,22 @@
 #include "WindProfile.h"
 #include "WindField.h"
 #include "LidarForward.h"
+#include "SO3.h"
+static_assert([] {
+    constexpr SO3 identity;
+    constexpr auto inverse = identity.inverseRotation();
+    constexpr auto product = identity * inverse;
+    for (int r = 0; r < 3; ++r)
+        for (int c = 0; c < 3; ++c)
+            if (product(r, c) != (r == c ? 1.0 : 0.0)) return false;
+    return noexcept(SO3{}) && noexcept(identity.inverseRotation()) && noexcept(identity * inverse);
+}());
+static_assert(std::is_same_v<decltype(SO3::exp(LinAlg::Vec3{})), SO3>);
+static_assert(noexcept(SO3::exp(LinAlg::Vec3{})));
+static_assert(noexcept(SO3::fromApprox(LinAlg::Mat3{})));
+static_assert(noexcept(SO3::nearestRotation(LinAlg::Mat3{})));
+static_assert(noexcept(SO3::logRotation(LinAlg::Mat3{})));
+static_assert(noexcept(SO3::Wrap360(0.0)));
 // 私有数组存储不能被外部转换或直接访问；Joint 仍只继承向量接口。
 static_assert(std::is_base_of_v<std::array<double, 3>, LinAlg::Vec3>);
 static_assert(!std::is_convertible_v<LinAlg::Vec3 *, std::array<double, 3> *>);
@@ -225,8 +241,8 @@ int main(int argc, char **argv)
     const auto recovered = SO3::logRotation(rotation);
     if ((recovered - LinAlg::Vec3(0.2, -0.3, 0.4)).norm() > 1e-12
         || !zero(SO3::logRotation(LinAlg::Mat3::Identity()))
-        || SO3::expmap(LinAlg::Vec3(0.5e-12, 0, 0))(1, 2) != 0
-        || SO3::expmap(LinAlg::Vec3(1e-12, 0, 0))(1, 2) != -std::sin(1e-12)) return 30;
+        || SO3::exp(LinAlg::Vec3(0.5e-12, 0, 0))(1, 2) != 0
+        || SO3::exp(LinAlg::Vec3(1e-12, 0, 0))(1, 2) != -std::sin(1e-12)) return 30;
     const double below = std::nextafter(1e-12, 0.0);
     if (a / below || a / -below) return 31;
     return 0;

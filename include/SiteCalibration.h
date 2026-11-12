@@ -133,8 +133,8 @@ public:
             sse += ang * ang;
         }
 
-        res.base = SO3::fromApprox(Rbase);   // Rbase/Roff 已是 nearestRotation 输出(正交)，
-        res.offset = SO3::fromApprox(Roff);   // fromApprox 再投影一次幂等、安全(不走裸构造)
+        res.base = SO3::fromApprox(Rbase);   // 保留既有第二次投影；第一次迭代可能已达上限。
+        res.offset = SO3::fromApprox(Roff);   // 不把重复迭代视为严格幂等操作。
         res.residualDeg = std::sqrt(sse / N) * (180.0 / std::numbers::pi);
         res.ok = true;
         return res;

@@ -18,7 +18,8 @@
 #include "GimbalModel.h"
 #include "SiteCalibration.h"
 static_assert(std::is_same_v<decltype(&SiteCalibration::estimateFromSamples),
-    std::optional<SiteCalibration::Estimate> (*)(const std::span<const SiteCalibration::Sample>&)>);
+    std::optional<SiteCalibration::Estimate> (*)(const std::span<const SiteCalibration::Sample>&) noexcept>);
+static_assert(noexcept(SiteCalibration::estimateFromSamples(std::span<const SiteCalibration::Sample>{})));
 static_assert(std::is_same_v<decltype(LinAlg::Mat3{} / 2.0), std::optional<LinAlg::Mat3>>);
 static_assert([] {
     constexpr LinAlg::Mat3 matrix{0, -2, 4, 6, -8, 10, 12, -14, 16};

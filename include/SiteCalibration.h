@@ -5,6 +5,7 @@
 #include <optional>
 #include <span>
 
+#include "Matrix.h"
 #include "SO3.h"
 
 // ============================================================
@@ -60,15 +61,14 @@ public:
         SO3 base;   ///< 地基零位姿态 R_base
         SO3 offset; ///< 手机相对云台顶偏差 R_offset；数据仅单轴时退化为单位阵
         bool offsetResolved = false; ///< true=偏差候选通过现有行列式判据；false=退回 I；不代表激励质量
-        double residualDeg = 0.0;  ///< 按 logRotation 计算的 RMS 残差 (°)，不单独证明标定可信
+        double residualDeg = 0.0;  ///< 二次投影前按 logRotation 计算的 RMS 残差 (°)，不单独证明标定可信
     };
 
     // 借用样本，不留存视图；调用期间底层存储须有效且不被改写。
     // N<3 或地基投影行列式 <0.5 时返回 nullopt；偏差退回 I 仍可返回有效结果。
-    [[nodiscard]] static std::optional<Estimate> estimateFromSamples(const std::span<const Sample> &samples)
+    [[nodiscard]] static std::optional<Estimate> estimateFromSamples(const std::span<const Sample> &samples) noexcept
     {
         using namespace LinAlg;
-        Estimate res;
         const std::size_t N = samples.size();
         if (N < 3) return std::nullopt;
 
@@ -94,13 +94,9 @@ public:
             if (const auto normalized = cof / scale)
                 M = M + *normalized;
         }
-        Mat3 Roff = Mat3::Identity();
         const Mat3 cand = SO3::nearestRotation(M);
-        if (cand.determinant() > 0.5) // 通过既有投影判据则采纳，否则保留 I；不额外判定激励质量
-        {
-            Roff = cand;
-            res.offsetResolved = true;
-        }
+        const bool offsetResolved = cand.determinant() > 0.5; // 既有投影判据，不额外判定激励质量
+        const Mat3 Roff = offsetResolved ? cand : Mat3::Identity();
 
         // ② 回代旋转平均求 R_base：S = Σ R_meas_i·(R_gimbal_i·R_off)ᵀ，投影回 SO(3)。
         Mat3 S = Mat3::Zeros();
@@ -113,6 +109,7 @@ public:
         if (Rbase.determinant() < 0.5) return std::nullopt; // 求和退化（朝向自相矛盾）→ 失败
 
         // ③ 残差：predicted = R_base·R_gimbal_i·R_off，与实测的失配旋转取角，RMS。
+        // 使用二次投影前的 Rbase/Roff；不在最终 fromApprox 后重算，因此不保证等于返回旋转的重算残差。
         double sse = 0.0;
         for (std::size_t i = 0; i < N; ++i)
         {
@@ -121,9 +118,8 @@ public:
             sse += ang * ang;
         }
 
-        res.base = SO3::fromApprox(Rbase);   // 保留既有第二次投影；第一次迭代可能已达上限。
-        res.offset = SO3::fromApprox(Roff);   // 不把重复迭代视为严格幂等操作。
-        res.residualDeg = std::sqrt(sse / static_cast<double>(N)) * (180.0 / std::numbers::pi);
-        return res;
+        // 保留既有第二次投影；第一次迭代可能已达上限，不将重复投影视为严格幂等。
+        return Estimate{SO3::fromApprox(Rbase), SO3::fromApprox(Roff), offsetResolved,
+                        std::sqrt(sse / static_cast<double>(N)) * (180.0 / std::numbers::pi)};
     }
 };

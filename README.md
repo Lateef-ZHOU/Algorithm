@@ -1,5 +1,9 @@
 # Algorithm
 
+2026-11-13 用户定：SiteCalibration::estimateFromSamples 补 noexcept，显式包含直接使用的 Matrix.h。删除提前构造再逐项赋值的 Estimate res；偏差判据以局部 const bool 保存，Roff 按该判据选择候选或单位阵，返回处一次构造完整 Estimate。标定算法、投影判据、阈值及最终二次投影不变。
+
+残差口径：residualDeg 使用二次投影前的 Rbase/Roff 计算，不在最终 fromApprox 后重算；它不保证等于使用返回旋转重新计算的残差。说明与成员注释同步。验证：MSVC Release /W4 /WX 增量构建和公开头独立编译通过，无编译警告；新增 noexcept 接口断言，Algorithm 2/2、使用本地 Algorithm 的 TaskCore 相关测试 2/2 通过，保留多轴标定、单轴退化及失败分支回归。未推送。
+
 2026-11-13 用户定：Mat3 新增返回 `std::optional<Mat3>` 的标量除法，标记 constexpr/noexcept；与 Vec3 一致，有限除数绝对值小于 1e-12 时返回 nullopt，正负边界可除，沿用有限输入及结果契约。SiteCalibration 先构造完整余因子矩阵，再整体除以 scale，通过后相加；删除以第一行除法结果代替整块判断的写法。逐元素除法、标定算法、投影判据、阈值和最终二次投影保持。
 
 本轮验证：Windows / MSVC Release /W4 /WX 增量构建、公开头独立编译通过，无编译警告；Algorithm 2/2、使用本地 Algorithm 的 TaskCore 模块冒烟及 GMB 收集器测试 2/2 通过。新增矩阵除法的返回类型、常量求值、noexcept、正负除数、正负零、阈值内外及边界检查，保留多轴标定、单轴退化和失败分支回归。未推送。

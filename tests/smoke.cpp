@@ -7,6 +7,7 @@
 #include <type_traits>
 #include <vector>
 #include <QCoreApplication>
+#include <QMetaType>
 #include "RadialWind.h"
 #include "WindProfile.h"
 #include "WindField.h"
@@ -65,6 +66,16 @@ static_assert(noexcept(SO3::fromApprox(LinAlg::Mat3{})));
 static_assert(noexcept(SO3::nearestRotation(LinAlg::Mat3{})));
 static_assert(noexcept(SO3::logRotation(LinAlg::Mat3{})));
 static_assert(noexcept(Wrap360(0.0)));
+static_assert(std::is_base_of_v<std::vector<Joint>, GimbalModel>);
+static_assert(!std::is_convertible_v<WorldModel*, std::vector<Joint>*>);
+static_assert(!std::is_convertible_v<PanTiltModel*, std::vector<Joint>*>);
+template<class T> concept PublicJointContainer = requires(T &v) { v.clear(); v[0]; v.begin(); };
+template<class T> concept PublicEquality = requires(const T &a, const T &b) { a == b; };
+static_assert(!PublicJointContainer<WorldModel> && !PublicJointContainer<PanTiltModel>);
+static_assert(!PublicEquality<WorldModel> && !PublicEquality<PanTiltModel>);
+static_assert(std::is_same_v<decltype(WorldModel{}.axis(0)), const Joint&>);
+static_assert(std::is_copy_assignable_v<WorldModel> && std::is_move_assignable_v<WorldModel>);
+static_assert(std::is_copy_assignable_v<PanTiltModel> && std::is_move_assignable_v<PanTiltModel>);
 // 私有数组存储不能被外部转换或直接访问；Joint 仍只继承向量接口。
 static_assert(std::is_base_of_v<std::array<double, 3>, LinAlg::Vec3>);
 static_assert(!std::is_convertible_v<LinAlg::Vec3 *, std::array<double, 3> *>);
@@ -311,5 +322,18 @@ int main(int argc, char **argv)
     if (Wrap360(-30.0) != 330.0 || Wrap360(390.0) != 30.0
         || Wrap360(360.0) != 0.0 || Wrap360(-360.0) != 0.0
         || Joint({1, 0, 0}, -180.0, 190.0).value() != -170.0) return 36;
+    // 私有容器继承不向 Qt 泄露 vector 比较；位形复制、赋值及跨零距离保持。
+    if (!QMetaType::fromType<WorldModel>().isValid()
+        || !QMetaType::fromType<PanTiltModel>().isValid()) return 37;
+    WorldModel assignedWorld;
+    assignedWorld = world;
+    PanTiltModel assignedPose;
+    assignedPose = PanTiltModel(359.0, -20.0);
+    const auto restoredWorld = WorldModel::fromOrientation(assignedWorld.toOrientation());
+    const auto restoredPose = PanTiltModel::fromOrientation(assignedPose.toOrientation());
+    if (WorldModel::distance(world, assignedWorld) != 0.0
+        || WorldModel::distance(world, restoredWorld) > 1e-9
+        || PanTiltModel::distance(assignedPose, restoredPose) > 1e-9
+        || PanTiltModel::distance(assignedPose, PanTiltModel(1.0, -20.0)) != 2.0) return 38;
     return 0;
 }

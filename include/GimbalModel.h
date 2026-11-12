@@ -66,28 +66,20 @@ private:
 // 将来非正交轴子类另写 Paden–Kahan。
 // **基类不可实例化**（构造 / 析构皆 protected）：一袋任意关节没有已知反解，不算一台模型。
 //
-// **关节表私有持有，不继承 `std::vector<Joint>`**。"关节列表就是模型的核心数据"听上去该是 IS-A，
-// 但 IS-A vector 会把两样东西一并继承下来：
-//   · **写入面**：任何拿着模型的人都能 `clear()` / `push_back()` / `resize()`，而清空关节表会让
-//     `orthoBasis()` 去读空表的第 0 个元素。关节表是构造期就定下的事实，写入口一概不开。
-//   · **`std::vector::operator==`**：⚠ 实测踩过——带 Q_OBJECT 的类一旦经由模型 IS-A vector，Qt 的
-//     `QMetaType::fromType<T>` 会探测"此型别可否相等比较"，它顺着基类找到这个声明、认定可行、
-//     再实例化，然后在 `std::equal` 里硬错（`Joint` 没有 `operator==`）。典型的 SFINAE 逃逸：
-//     探测看得见声明、看不见体，一旦承诺就无从退回。
-// 私有继承本可封门，但本仓库不用私有继承；私有持有一举两清。代价是自己开一扇**只读**门
-// （axis）。
+// 私有继承 vector 仅用于关节存储；容器转换、写入口及比较不向外公开。
+// 对外保留 axis() 只读访问，具体模型仍可整体赋值。
 //
 // 「两个模型间换算」（世界 ↔ 云台）**不做成成员**——它是两台模型 + 一个安装朝向的关系，不属于
 // 任一模型；就是几行 SO3 复合（`toOrientation` / `inverseRotation` / `fromOrientation`），住在持有安装标定的
 // 云台族基（GMBFamily::gimbalOf / worldOf）。
 // ============================================================
-class GimbalModel
+class GimbalModel : private std::vector<Joint>
 {
 public:
 
     // 第 i 根关节（**只读**）：各模型自己的读口（azimuth() / pan() 等）与几何换算走它。关节没有范围（整圈），
     // 写入口一概不开。
-    [[nodiscard]] const Joint &axis(const std::size_t i) const { return joints_[i]; }
+    [[nodiscard]] const Joint &axis(const std::size_t i) const { return (*this)[i]; }
 
     // 两个位形之间的**距离**（°）：逐轴取圆周差，取最大者——量的是"每根关节离目标值多远"，不是两个朝向差多远
     //（后者是 SO(3) 上的测地角；判到位不用它，云台的每根关节都得到位，用户定）。
@@ -99,9 +91,9 @@ public:
     [[nodiscard]] static double distance(const Model &a, const Model &b)
     {
         double worst = 0.0;
-        for (std::size_t i = 0; i < a.joints_.size(); ++i)
+        for (std::size_t i = 0; i < a.size(); ++i)
         {
-            const double d = std::fmod(std::abs(a.joints_[i].value() - b.joints_[i].value()), 360.0);
+            const double d = std::fmod(std::abs(a[i].value() - b[i].value()), 360.0);
             worst = std::max(worst, d > 180.0 ? 360.0 - d : d);
         }
         return worst;
@@ -114,7 +106,7 @@ public:
     {
         constexpr double D2R = std::numbers::pi / 180.0;
         SO3 R; // 单位
-        for (const Joint &j : joints_)
+        for (const Joint &j : *this)
             R = R * SO3::exp(j * (j.value() * D2R)); // 逐轴轴角指数(各保证正交)再复合
         return R;
     }
@@ -131,7 +123,7 @@ public:
     // 一个 vptr。
 
 protected:
-    explicit GimbalModel(std::vector<Joint> joints) : joints_(std::move(joints)) {}
+    explicit GimbalModel(std::vector<Joint> joints) : std::vector<Joint>(std::move(joints)) {}
     // **非虚 + protected**：本类一个虚函数都没有，而位形从不经基类指针删除（它们是被按值造、
     // 按值传的东西）。protected 顺带封死 `delete (GimbalModel *)p`——同 Collector / GMBFamily。
     ~GimbalModel() = default;
@@ -193,16 +185,14 @@ private:
     // 把关节轴补成正交 3×3：第 3 列缺则用前两轴叉积补(双轴→û₁×û₂)。要求各轴正交、N≥2(任何 pan-tilt 皆是)。
     [[nodiscard]] LinAlg::Mat3 orthoBasis() const
     {
-        const LinAlg::Vec3 a0 = joints_[0];
-        const LinAlg::Vec3 a1 = joints_[1];
-        const LinAlg::Vec3 a2 = joints_.size() > 2 ? LinAlg::Vec3(joints_[2]) : LinAlg::Vec3::cross(a0, a1);
+        const LinAlg::Vec3 a0 = (*this)[0];
+        const LinAlg::Vec3 a1 = (*this)[1];
+        const LinAlg::Vec3 a2 = size() > 2 ? LinAlg::Vec3((*this)[2]) : LinAlg::Vec3::cross(a0, a1);
         return {a0.x(), a1.x(), a2.x(),
                 a0.y(), a1.y(), a2.y(),
                 a0.z(), a1.z(), a2.z()};
     }
 
-    // 关节表：轴向 + 当前值，按复合顺序排列。**私有持有**（见类注）。
-    std::vector<Joint> joints_;
 };
 
 // ============================================================

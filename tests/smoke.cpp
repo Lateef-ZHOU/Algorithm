@@ -19,12 +19,12 @@ static_assert([] {
     constexpr auto product = identity * inverse;
     for (int r = 0; r < 3; ++r)
         for (int c = 0; c < 3; ++c)
-            if (product.matrix()(r, c) != (r == c ? 1.0 : 0.0)) return false;
+            if (product(r, c) != (r == c ? 1.0 : 0.0)) return false;
     return noexcept(SO3{}) && noexcept(identity.inverseRotation()) && noexcept(identity * inverse);
 }());
 static_assert(std::is_base_of_v<LinAlg::Mat3, SO3>);
-static_assert(!std::is_convertible_v<SO3*, LinAlg::Mat3*>);
-static_assert(!std::is_convertible_v<const SO3&, const LinAlg::Mat3&>);
+static_assert(std::is_convertible_v<SO3*, LinAlg::Mat3*>);
+static_assert(std::is_convertible_v<const SO3&, const LinAlg::Mat3&>);
 template<class T> concept PublicMatrixMutation = requires(T &v) { v(0, 0) = 2.0; };
 static_assert(!PublicMatrixMutation<SO3>);
 static_assert(!PublicMatrixMutation<LinAlg::Mat3>);
@@ -39,12 +39,24 @@ static_assert([] {
     v = LinAlg::Vec3{1, 2, 3};
     return v.x() == 1 && v.y() == 2 && v.z() == 3;
 }());
-static_assert(std::is_same_v<decltype(SO3{}.matrix()), LinAlg::Mat3>);
+static_assert(std::is_same_v<decltype(SO3{} * SO3{}), SO3>);
+static_assert(std::is_same_v<decltype(SO3{} * LinAlg::Mat3{}), LinAlg::Mat3>);
+static_assert(std::is_same_v<decltype(LinAlg::Mat3{} * SO3{}), LinAlg::Mat3>);
+static_assert(std::is_same_v<decltype(SO3{} * 2.0), LinAlg::Mat3>);
+static_assert(std::is_same_v<decltype(SO3{} + SO3{}), LinAlg::Mat3>);
+static_assert(std::is_same_v<decltype(SO3{} - SO3{}), LinAlg::Mat3>);
+static_assert(std::is_same_v<decltype(SO3{}.transpose()), LinAlg::Mat3>);
+static_assert(!std::is_assignable_v<SO3&, LinAlg::Mat3>);
 static_assert([] {
     constexpr SO3 rotation;
-    auto copy = rotation.matrix();
+    const LinAlg::Mat3 &borrowed = rotation;
+    LinAlg::Mat3 copy = rotation;
     copy = LinAlg::Mat3::Zeros();
-    return copy(0, 0) == 0 && rotation.matrix()(0, 0) == 1 && noexcept(rotation.matrix());
+    SO3 assigned;
+    assigned = rotation.inverseRotation();
+    return &borrowed == static_cast<const LinAlg::Mat3*>(&rotation)
+        && copy(0, 0) == 0 && rotation(0, 0) == 1 && assigned(0, 0) == 1
+        && (rotation * 2.0)(0, 0) == 2 && (rotation + rotation)(0, 0) == 2;
 }());
 static_assert(std::is_same_v<decltype(SO3::exp(LinAlg::Vec3{})), SO3>);
 static_assert(noexcept(SO3::exp(LinAlg::Vec3{})));
@@ -231,11 +243,11 @@ int main(int argc, char **argv)
     // 旋转求逆保留 SO3 类型，通用矩阵求逆仍返回 optional。
     const auto rotation = SO3::exp(LinAlg::Vec3(0.2, -0.3, 0.4));
     static_assert(std::is_same_v<decltype(rotation.inverseRotation()), SO3>);
-    static_assert(std::is_same_v<decltype(rotation.matrix().inverse()), std::optional<LinAlg::Mat3>>);
+    static_assert(std::is_same_v<decltype(rotation.inverse()), std::optional<LinAlg::Mat3>>);
     const auto cancelledRotation = rotation * rotation.inverseRotation();
     for (int row = 0; row < 3; ++row)
         for (int col = 0; col < 3; ++col)
-            if (std::abs(cancelledRotation.matrix()(row, col) - (row == col ? 1.0 : 0.0)) > 1e-12) return 28;
+            if (std::abs(cancelledRotation(row, col) - (row == col ? 1.0 : 0.0)) > 1e-12) return 28;
     // 与改写前的逐元素迭代比对，包含求逆失败及 32 次迭代仍未收敛的输入。
     const auto previousIteration = [](LinAlg::Mat3 R) {
         for (int it = 0; it < 32; ++it) {
@@ -265,11 +277,11 @@ int main(int argc, char **argv)
             for (int c = 0; c < 3; ++c)
                 if (actual(r, c) != expected(r, c)) return 29;
     }
-    const auto recovered = SO3::logRotation(rotation.matrix());
+    const auto recovered = SO3::logRotation(rotation);
     if ((recovered - LinAlg::Vec3(0.2, -0.3, 0.4)).norm() > 1e-12
         || !zero(SO3::logRotation(LinAlg::Mat3::Identity()))
-        || SO3::exp(LinAlg::Vec3(0.5e-12, 0, 0)).matrix()(1, 2) != 0
-        || SO3::exp(LinAlg::Vec3(1e-12, 0, 0)).matrix()(1, 2) != -std::sin(1e-12)) return 30;
+        || SO3::exp(LinAlg::Vec3(0.5e-12, 0, 0))(1, 2) != 0
+        || SO3::exp(LinAlg::Vec3(1e-12, 0, 0))(1, 2) != -std::sin(1e-12)) return 30;
     const double below = std::nextafter(1e-12, 0.0);
     if (a / below || a / -below) return 31;
     // 多轴样本覆盖标定的外积、补秩及朝向求和；单轴保持原退化行为。
@@ -284,8 +296,8 @@ int main(int argc, char **argv)
     if (!estimate.ok || !estimate.offsetResolved || estimate.residualDeg > 1e-5) return 32;
     for (int r = 0; r < 3; ++r)
         for (int c = 0; c < 3; ++c)
-            if (std::abs(estimate.base.matrix()(r, c) - base.matrix()(r, c)) > 1e-9
-                || std::abs(estimate.offset.matrix()(r, c) - offset.matrix()(r, c)) > 1e-9) return 33;
+            if (std::abs(estimate.base(r, c) - base(r, c)) > 1e-9
+                || std::abs(estimate.offset(r, c) - offset(r, c)) > 1e-9) return 33;
     samples.clear();
     for (int i = 0; i < 4; ++i) {
         const auto gimbal = PanTiltModel(i * 30.0, 0.0).toOrientation();

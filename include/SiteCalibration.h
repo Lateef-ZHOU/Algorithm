@@ -75,8 +75,8 @@ public:
         QVector<Mat3> Rm(N), Rg(N); // 各点：手机实测旋转 / 云台已知旋转（SO3 切到 Mat3 做线代）
         for (int i = 0; i < N; ++i)
         {
-            Rm[i] = samples[i].measured.matrix();
-            Rg[i] = samples[i].gimbal.matrix();
+            Rm[i] = samples[i].measured;
+            Rg[i] = samples[i].gimbal;
         }
 
         // ① 手眼解 R_offset：相邻对的相对旋转向量 b = R_off·a，累加 Wahba 阵 M = Σ b·aᵀ。

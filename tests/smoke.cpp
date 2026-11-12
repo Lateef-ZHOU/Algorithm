@@ -19,6 +19,21 @@
 #include "SiteCalibration.h"
 static_assert(std::is_same_v<decltype(&SiteCalibration::estimateFromSamples),
     std::optional<SiteCalibration::Estimate> (*)(const std::span<const SiteCalibration::Sample>&)>);
+static_assert(std::is_same_v<decltype(LinAlg::Mat3{} / 2.0), std::optional<LinAlg::Mat3>>);
+static_assert([] {
+    constexpr LinAlg::Mat3 matrix{0, -2, 4, 6, -8, 10, 12, -14, 16};
+    if (matrix / 0.0 || matrix / -0.0 || matrix / 0.5e-12 || matrix / -0.5e-12)
+        return false;
+    for (const double divisor : {2.0, -2.0, 1e-12, -1e-12}) {
+        const auto result = matrix / divisor;
+        if (!result) return false;
+        for (int r = 0; r < 3; ++r)
+            for (int c = 0; c < 3; ++c)
+                if ((*result)(r, c) != matrix(r, c) / divisor) return false;
+    }
+    const auto zero = LinAlg::Mat3::Zeros() / 2.0;
+    return zero && (*zero)(0, 0) == 0.0 && noexcept(matrix / 2.0);
+}());
 static_assert([] {
     constexpr SO3 identity = SO3::Identity();
     constexpr auto inverse = identity.inverseRotation();
@@ -368,6 +383,9 @@ int main(int argc, char **argv)
         || SO3::exp(LinAlg::Vec3(1e-12, 0, 0))(1, 2) != -std::sin(1e-12)) return 30;
     const double below = std::nextafter(1e-12, 0.0);
     if (a / below || a / -below) return 31;
+    if (matrix / below || matrix / -below) return 48;
+    const double above = std::nextafter(1e-12, 1.0);
+    if (!(matrix / above) || !(matrix / -above)) return 49;
     // 多轴样本覆盖标定的外积、补秩及朝向求和；单轴保持原退化行为。
     const auto base = SO3::exp(LinAlg::Vec3(0.1, -0.2, 0.3));
     const auto offset = SO3::exp(LinAlg::Vec3(-0.05, 0.08, 0.02));

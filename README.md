@@ -1,5 +1,9 @@
 # Algorithm
 
+2026-11-13 用户定：Mat3 新增返回 `std::optional<Mat3>` 的标量除法，标记 constexpr/noexcept；与 Vec3 一致，有限除数绝对值小于 1e-12 时返回 nullopt，正负边界可除，沿用有限输入及结果契约。SiteCalibration 先构造完整余因子矩阵，再整体除以 scale，通过后相加；删除以第一行除法结果代替整块判断的写法。逐元素除法、标定算法、投影判据、阈值和最终二次投影保持。
+
+本轮验证：Windows / MSVC Release /W4 /WX 增量构建、公开头独立编译通过，无编译警告；Algorithm 2/2、使用本地 Algorithm 的 TaskCore 模块冒烟及 GMB 收集器测试 2/2 通过。新增矩阵除法的返回类型、常量求值、noexcept、正负除数、正负零、阈值内外及边界检查，保留多轴标定、单轴退化和失败分支回归。未推送。
+
 2026-11-13 用户定：SiteCalibration 输入改为 `const std::span<const Sample>&`，直接借用各样本的 measured/gimbal，删除 Rm/Rg 数组副本及本头的 Qt 容器依赖。视图不保活也不留存，调用期间底层存储须有效且不被改写。结果改为 `std::optional<Estimate>`，删除 ok；样本少于三个或地基投影未通过原判据时返回 nullopt，偏差退回单位阵仍返回结果并令 offsetResolved=false。
 
 外积与补秩、投影判据、阈值、残差计算及最终两次 fromApprox 调用保持。注释不再将 offsetResolved 等同于激励充分，也不将低残差单独视为可信证明；纠正补秩说明和当前仅测试调用的现状。

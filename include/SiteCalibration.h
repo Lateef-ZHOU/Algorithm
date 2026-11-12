@@ -85,16 +85,14 @@ public:
         // 补秩（道理见文件头 ①）：M += cof(M) / ‖M‖。余因子阵的第 i 行 = M 另外两行的叉积（轮换序）。
         {
             const Vec3 r0{M(0, 0), M(0, 1), M(0, 2)}, r1{M(1, 0), M(1, 1), M(1, 2)}, r2{M(2, 0), M(2, 1), M(2, 2)};
-            const Vec3 cof[3] = {Vec3::cross(r1, r2), Vec3::cross(r2, r0), Vec3::cross(r0, r1)};
+            const Vec3 c0 = Vec3::cross(r1, r2), c1 = Vec3::cross(r2, r0), c2 = Vec3::cross(r0, r1);
+            const Mat3 cof{c0.x(), c0.y(), c0.z(),
+                           c1.x(), c1.y(), c1.z(),
+                           c2.x(), c2.y(), c2.z()};
             const double scale = std::sqrt(r0.norm2() + r1.norm2() + r2.norm2()); // ‖M‖（Frobenius 范数）
-            // 三行共用同一除数与拒绝阈值；拒绝时整块保持不变。
-            if (const auto c0 = cof[0] / scale)
-            {
-                const Vec3 c1 = *(cof[1] / scale), c2 = *(cof[2] / scale);
-                M = M + Mat3{c0->x(), c0->y(), c0->z(),
-                             c1.x(), c1.y(), c1.z(),
-                             c2.x(), c2.y(), c2.z()};
-            }
+            // 整个余因子矩阵共用除数与拒绝阈值；拒绝时 M 保持不变。
+            if (const auto normalized = cof / scale)
+                M = M + *normalized;
         }
         Mat3 Roff = Mat3::Identity();
         const Mat3 cand = SO3::nearestRotation(M);

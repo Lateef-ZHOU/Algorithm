@@ -82,7 +82,8 @@ concept GimbalModelLike = std::derived_from<T, GimbalModel> && requires(const SO
 // 正向 toOrientation 通用且简单，收在基类。**反向（朝向 → 位形）是真逆运动学**，通用解复杂度极高、
 // 可能多解 / 无解（存在性看雅可比的秩、唯一性看冗余自由度），故基类不提供，由每个具体模型自写
 // 静态口 `fromOrientation`：WorldModel 定义三轴反解，PanTiltModel 因前两轴相同而复用其结果。
-// **基类不可实例化**（构造 / 析构皆 protected）：一袋任意关节没有已知反解，不算一台模型。
+// 关节列表构造与析构为 protected，复制和移动构造为 public；外部不能直接创建并销毁基类值。
+// 一袋任意关节没有已知反解，不算一台完整模型。
 //
 // 私有继承 vector 仅用于关节存储；容器转换、写入口及比较不向外公开。
 // axis() 仅供派生模型只读访问；整体赋值使用具体模型类型。

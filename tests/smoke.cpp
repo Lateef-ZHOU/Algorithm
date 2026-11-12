@@ -21,6 +21,35 @@ static_assert(!PublicArrayAccess<Joint>);
 static_assert(std::is_base_of_v<std::array<double, 9>, LinAlg::Mat3>);
 static_assert(!std::is_convertible_v<LinAlg::Mat3 *, std::array<double, 9> *>);
 static_assert(!PublicArrayAccess<LinAlg::Mat3>);
+// 真正常量求值，防止只标 constexpr 却仍依赖运行期调用。
+static_assert([] {
+    constexpr LinAlg::Vec3 a(1, 2, 3), b(4, 5, 6);
+    constexpr auto sum = a + b, difference = a - b, negated = -a, scaled = a * 2;
+    constexpr auto crossed = LinAlg::Vec3::cross(a, b);
+    constexpr LinAlg::Mat3 m(1, 2, 3, 0, 1, 4, 5, 6, 0);
+    constexpr auto product = m * LinAlg::Mat3::Identity(), transpose = m.transpose(), twice = m * 2;
+    auto mutableMatrix = LinAlg::Mat3::Zeros();
+    mutableMatrix(1, 2) = 7;
+    return LinAlg::Vec3{}.norm2() == 0 && LinAlg::Vec3::Zeros().x() == 0
+        && sum.x() == 5 && difference.y() == -3 && negated.z() == -3 && scaled.z() == 6
+        && crossed.x() == -3 && LinAlg::Vec3::dot(a, b) == 32 && a.norm2() == 14
+        && LinAlg::Mat3{}(0, 0) == 0 && product(1, 2) == 4 && transpose(2, 1) == 4
+        && twice(2, 1) == 12 && m.determinant() == 1 && mutableMatrix(1, 2) == 7;
+}());
+static_assert([] {
+    const LinAlg::Vec3 v(1, 2, 3);
+    const LinAlg::Mat3 m;
+    LinAlg::Mat3 writable;
+    return noexcept(LinAlg::Vec3{}) && noexcept(LinAlg::Vec3(1, 2, 3))
+        && noexcept(v.x()) && noexcept(v.y()) && noexcept(v.z()) && noexcept(LinAlg::Vec3::Zeros())
+        && noexcept(v + v) && noexcept(v - v) && noexcept(-v) && noexcept(v * 2)
+        && noexcept(LinAlg::Vec3::dot(v, v)) && noexcept(LinAlg::Vec3::cross(v, v))
+        && noexcept(v.norm2()) && noexcept(v.norm()) && noexcept(LinAlg::Mat3{})
+        && noexcept(LinAlg::Mat3(1, 2, 3, 4, 5, 6, 7, 8, 9))
+        && noexcept(m(0, 0)) && noexcept(writable(0, 0)) && noexcept(m * m) && noexcept(m * 2)
+        && noexcept(m.transpose()) && noexcept(m.determinant()) && noexcept(m.inverse())
+        && noexcept(LinAlg::Mat3::Identity()) && noexcept(LinAlg::Mat3::Zeros());
+}());
 using RxTime = std::chrono::system_clock::time_point;
 int main(int argc, char **argv)
 {

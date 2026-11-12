@@ -14,6 +14,8 @@
 // Vec3 / Mat3 是**封装类**：数据私有，对外只给构造函数 + 访问器（Vec3 的 x()/y()/z()、
 // Mat3 的 operator()(r,c)）+ 运算。两者只存数值；Vec3 的缺测由调用方用 optional 表达，
 // 求逆失败由 std::optional<Mat3> 的 nullopt 表达，不在矩阵内另存有效位。
+// 输入契约：调用方保证分量、标量有限，数值尺度使中间运算及结果保持有限；本层不做 NaN/Inf 检查。
+// Mat3 元素访问要求行列下标均在 [0, 3)；越界不属于本层可恢复错误。
 // 「左操作数即本类型」的运算做成成员（A*B、a+b、v*s、A.transpose()/inverse()/determinant()）；
 // dot / cross 使用静态双参；标量乘统一使用类内的 v*s 成员运算符。
 // ============================================================
@@ -24,52 +26,53 @@ namespace LinAlg
     class Vec3 : private std::array<double, 3>
     {
     public:
-        Vec3() : std::array<double, 3>{} {}
-        Vec3(const double x, const double y, const double z) : std::array<double, 3>{x, y, z} {}
+        constexpr Vec3() noexcept : std::array<double, 3>{} {}
+        constexpr Vec3(const double x, const double y, const double z) noexcept : std::array<double, 3>{x, y, z} {}
 
-        [[nodiscard]] double x() const { return (*this)[0]; }
-        [[nodiscard]] double y() const { return (*this)[1]; }
-        [[nodiscard]] double z() const { return (*this)[2]; }
-        [[nodiscard]] static Vec3 Zeros() { return {}; }
+        [[nodiscard]] constexpr double x() const noexcept { return (*this)[0]; }
+        [[nodiscard]] constexpr double y() const noexcept { return (*this)[1]; }
+        [[nodiscard]] constexpr double z() const noexcept { return (*this)[2]; }
+        [[nodiscard]] static constexpr Vec3 Zeros() noexcept { return {}; }
 
-        [[nodiscard]] Vec3 operator+(const Vec3 &b) const
+        [[nodiscard]] constexpr Vec3 operator+(const Vec3 &b) const noexcept
         {
             return {x() + b.x(), y() + b.y(), z() + b.z()};
         }
-        [[nodiscard]] Vec3 operator-(const Vec3 &b) const
+        [[nodiscard]] constexpr Vec3 operator-(const Vec3 &b) const noexcept
         {
             return {x() - b.x(), y() - b.y(), z() - b.z()};
         }
-        [[nodiscard]] Vec3 operator-() const { return {-x(), -y(), -z()}; }
-        [[nodiscard]] Vec3 operator*(const double s) const { return {x() * s, y() * s, z() * s}; }
-        [[nodiscard]] static double dot(const Vec3 &a, const Vec3 &b)
+        [[nodiscard]] constexpr Vec3 operator-() const noexcept { return {-x(), -y(), -z()}; }
+        [[nodiscard]] constexpr Vec3 operator*(const double s) const noexcept { return {x() * s, y() * s, z() * s}; }
+        [[nodiscard]] static constexpr double dot(const Vec3 &a, const Vec3 &b) noexcept
         {
             return a.x() * b.x() + a.y() * b.y() + a.z() * b.z();
         }
-        [[nodiscard]] static Vec3 cross(const Vec3 &a, const Vec3 &b)
+        [[nodiscard]] static constexpr Vec3 cross(const Vec3 &a, const Vec3 &b) noexcept
         {
             return {a.y() * b.z() - a.z() * b.y(), a.z() * b.x() - a.x() * b.z(), a.x() * b.y() - a.y() * b.x()};
         }
-        [[nodiscard]] double norm2() const { return dot(*this, *this); }
-        [[nodiscard]] double norm() const { return std::sqrt(norm2()); }
+        [[nodiscard]] constexpr double norm2() const noexcept { return dot(*this, *this); }
+        // C++20 的 std::sqrt 未保证 constexpr。
+        [[nodiscard]] double norm() const noexcept { return std::sqrt(norm2()); }
     };
 
     class Mat3 : private std::array<double, 9>
     {
     public:
-        Mat3() : std::array<double, 9>{} {}
+        constexpr Mat3() noexcept : std::array<double, 9>{} {}
         // 行优先 9 元素构造：让上层把矩阵式一步写出，如 transpose()/inverse() 及 expmap 的 return。
-        Mat3(const double a00, const double a01, const double a02,
+        constexpr Mat3(const double a00, const double a01, const double a02,
              const double a10, const double a11, const double a12,
-             const double a20, const double a21, const double a22)
+             const double a20, const double a21, const double a22) noexcept
             : std::array<double, 9>{a00, a01, a02, a10, a11, a12, a20, a21, a22} {}
 
         // 元素访问器：const 读 / 非 const 读写（支持 M(r,c) += …）。
-        [[nodiscard]] double operator()(const int r, const int c) const { return (*this)[r * 3 + c]; }
-        [[nodiscard]] double &operator()(const int r, const int c) { return (*this)[r * 3 + c]; }
+        [[nodiscard]] constexpr double operator()(const int r, const int c) const noexcept { return (*this)[r * 3 + c]; }
+        [[nodiscard]] constexpr double &operator()(const int r, const int c) noexcept { return (*this)[r * 3 + c]; }
 
         // ---- 矩阵运算 ----
-        [[nodiscard]] Mat3 operator*(const Mat3 &B) const
+        [[nodiscard]] constexpr Mat3 operator*(const Mat3 &B) const noexcept
         {
             return {(*this)(0, 0) * B(0, 0) + (*this)(0, 1) * B(1, 0) + (*this)(0, 2) * B(2, 0),
                     (*this)(0, 0) * B(0, 1) + (*this)(0, 1) * B(1, 1) + (*this)(0, 2) * B(2, 1),
@@ -82,7 +85,7 @@ namespace LinAlg
                     (*this)(2, 0) * B(0, 2) + (*this)(2, 1) * B(1, 2) + (*this)(2, 2) * B(2, 2)};
         }
 
-        [[nodiscard]] Mat3 operator*(const double s) const
+        [[nodiscard]] constexpr Mat3 operator*(const double s) const noexcept
         {
             return {(*this)(0, 0) * s, (*this)(0, 1) * s, (*this)(0, 2) * s,
                     (*this)(1, 0) * s, (*this)(1, 1) * s, (*this)(1, 2) * s,
@@ -90,23 +93,24 @@ namespace LinAlg
         }
 
         // 转置（正交阵的转置即逆）。
-        [[nodiscard]] Mat3 transpose() const
+        [[nodiscard]] constexpr Mat3 transpose() const noexcept
         {
             return {(*this)(0, 0), (*this)(1, 0), (*this)(2, 0),
                     (*this)(0, 1), (*this)(1, 1), (*this)(2, 1),
                     (*this)(0, 2), (*this)(1, 2), (*this)(2, 2)};
         }
 
-        [[nodiscard]] double determinant() const
+        [[nodiscard]] constexpr double determinant() const noexcept
         {
             return (*this)(0, 0) * ((*this)(1, 1) * (*this)(2, 2) - (*this)(1, 2) * (*this)(2, 1)) -
                    (*this)(0, 1) * ((*this)(1, 0) * (*this)(2, 2) - (*this)(1, 2) * (*this)(2, 0)) +
                    (*this)(0, 2) * ((*this)(1, 0) * (*this)(2, 1) - (*this)(1, 1) * (*this)(2, 0));
         }
 
-        // 逆：先算行列式判奇异（|det|<1e-15 → 返回 nullopt）；非奇异才值得
-        // 算伴随阵（= 余子式转置）。返回阵每项 = 对应代数余子式 / det，一步构造成形。
-        [[nodiscard]] std::optional<Mat3> inverse() const
+        // 逆：沿用固定绝对阈值 |det| < 1e-15 时返回 nullopt，并非尺度无关的可逆性判定。
+        // 输入及中间运算须满足上述有限数契约；nullopt 不承担非法数值诊断。
+        // 其余情况计算伴随阵 / det。C++20 的 std::abs 未保证 constexpr，因此本函数不标 constexpr。
+        [[nodiscard]] std::optional<Mat3> inverse() const noexcept
         {
             const double det = determinant();
             if (std::abs(det) < 1e-15)
@@ -123,8 +127,8 @@ namespace LinAlg
                     ((*this)(0, 0) * (*this)(1, 1) - (*this)(0, 1) * (*this)(1, 0)) * s};
         }
 
-        [[nodiscard]] static Mat3 Identity() { return {1, 0, 0, 0, 1, 0, 0, 0, 1}; }
-        [[nodiscard]] static Mat3 Zeros() { return {0, 0, 0, 0, 0, 0, 0, 0, 0}; }
+        [[nodiscard]] static constexpr Mat3 Identity() noexcept { return {1, 0, 0, 0, 1, 0, 0, 0, 1}; }
+        [[nodiscard]] static constexpr Mat3 Zeros() noexcept { return {}; }
     };
     // 注：SO(3) 流形工具（expmap / nearestRotation / logRotation）在 SO3.h——它们"知道矩阵是旋转"，
     // 属旋转层；本头是零几何语义的纯线代。绕基轴的初等旋转不单列：它只是 expmap 的特例

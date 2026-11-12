@@ -1,5 +1,9 @@
 # Algorithm
 
+2026-11-12 用户定（常量求值与输入契约）：Vec3/Mat3 要求调用方提供有限的分量和标量，并保证中间运算及结果不溢出为非有限数；下标必须在 [0, 3) 内。本层不新增 NaN/Inf 检查。inverse 保留 |det| < 1e-15 的绝对阈值，nullopt 只表达该判据拒绝，不代表非法数值检测。构造、访问、基础算术及工厂补齐 constexpr/noexcept；C++20 下 norm 的 sqrt 与 inverse 的浮点 abs 未保证常量求值，这两口仅补 noexcept。Mat3::Zeros 简化为 return {}。
+
+本轮验证：MSVC Release /W4 /WX 增量构建、公开头编译及 CTest 2/2 通过；新增常量求值与 noexcept 编译期断言，保留原有求逆和阈值验证。
+
 2026-11-12 用户定：Vec3 删除 valid_、Empty()、bool 转换和全部有效性判断，只保存三个 double。缺测由使用方的 std::optional<Vec3> 表达：风廓线每层及 windAt 返回值均使用 optional，插值遇到缺测返回 nullopt，有效静风仍为零向量。补齐 Vec3 的二元减法和一元取负，以及 Mat3 * double；不增加角色状态、视图或自由运算符。此决定取代此前保留 Vec3 有效位的约定。
 
 本轮验证：MSVC Release /W4 /WX、公开头编译及 CTest 2/2 通过；覆盖纯三分量约束、向量减法/取负、矩阵数乘、缺测插值与静风、反演缺测及径向缺测传播。

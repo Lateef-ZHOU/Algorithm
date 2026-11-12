@@ -118,7 +118,7 @@ namespace WindProfile
                 vk += pinvV[i] * vr;
                 wk += pinvW[i] * vr;
             }
-            result->winds[k] = valid ? LinAlg::Vec3(uk, vk, wk) : LinAlg::Vec3::Empty();
+            result->winds[k] = valid ? std::optional<LinAlg::Vec3>(std::in_place, uk, vk, wk) : std::nullopt;
         }
         return result;
     }
@@ -132,7 +132,7 @@ namespace WindProfile
                                         -> std::shared_ptr<VerticalWindProfileUnit> {
             if (!(sinEl > 0.0)) return {};
             return std::make_shared<VerticalWindProfileUnit>(VerticalWindProfileUnit{
-                at, LinearArray<LinAlg::Vec3>(ranges.start * sinEl, ranges.step * sinEl, std::vector<LinAlg::Vec3>(count))});
+                at, LinearArray<std::optional<LinAlg::Vec3>>(ranges.start * sinEl, ranges.step * sinEl, std::vector<std::optional<LinAlg::Vec3>>(count))});
         });
     }
 } // namespace WindProfile

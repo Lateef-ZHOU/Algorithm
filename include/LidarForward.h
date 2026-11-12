@@ -1,4 +1,5 @@
 #pragma once
+#include <limits>
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -92,7 +93,8 @@ namespace LidarForward
     {
         const LinAlg::Vec3 d = beamVector(beam);
         const double range = gateStartM + gate * gateSpacingM;
-        return LinAlg::Vec3::dot(field.windAt(range * d.z()), d);
+        const auto wind = field.windAt(range * d.z());
+        return wind ? LinAlg::Vec3::dot(*wind, d) : std::numeric_limits<double>::quiet_NaN();
     }
 
     // 该斜距处的 CNR（dB）。

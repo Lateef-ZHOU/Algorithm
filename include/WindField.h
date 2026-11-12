@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cmath>
 #include <numbers>
+#include <optional>
 #include "VerticalWindProfile.h"
 
 // 虚拟风场的输入工厂。人工输入采用水平风速/气象来向，进入帧时转为 ENU。
@@ -27,7 +28,7 @@ namespace WindField
         const double topM, const double vertical = 0.0)
     {
         if (!(topM > 0.0) || !std::isfinite(topM)) {
-            std::fill(profile.winds.begin(), profile.winds.end(), LinAlg::Vec3::Empty());
+            std::fill(profile.winds.begin(), profile.winds.end(), std::nullopt);
             return profile;
         }
         const double km = topM / 1000.0;

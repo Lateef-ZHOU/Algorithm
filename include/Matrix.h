@@ -12,14 +12,15 @@
 // （指数映射、最近旋转、旋转对数、角 ↔ 朝向的约定）都在 SO3.h：本文件管裸矩阵，那个管旋转。
 //
 // Vec3 / Mat3 是**封装类**：数据私有，对外只给构造函数 + 访问器（Vec3 的 x()/y()/z()、
-// Mat3 的 operator()(r,c)）+ 运算。Vec3 保留缺测有效位；Mat3 始终保存九个数，
+// Mat3 的 operator()(r,c)）+ 运算。两者只存数值；Vec3 的缺测由调用方用 optional 表达，
 // 求逆失败由 std::optional<Mat3> 的 nullopt 表达，不在矩阵内另存有效位。
 // 「左操作数即本类型」的运算做成成员（A*B、a+b、v*s、A.transpose()/inverse()/determinant()）；
 // dot / cross 使用静态双参；标量乘统一使用类内的 v*s 成员运算符。
 // ============================================================
 namespace LinAlg
 {
-    // array 仅作为私有存储，外部仍通过分量访问器和向量运算使用 Vec3。
+    // array 仅作为私有存储，外部通过分量访问器和向量运算使用 Vec3。
+    // 缺测由使用方的 optional<Vec3> 表达，向量自身只有三个分量。
     class Vec3 : private std::array<double, 3>
     {
     public:
@@ -29,54 +30,28 @@ namespace LinAlg
         [[nodiscard]] double x() const { return (*this)[0]; }
         [[nodiscard]] double y() const { return (*this)[1]; }
         [[nodiscard]] double z() const { return (*this)[2]; }
+        [[nodiscard]] static Vec3 Zeros() { return {}; }
 
-        // 有效性：私有 bool，经 operator bool 暴露（if(v)/if(!v)）。
-        [[nodiscard]] explicit operator bool() const { return valid_; }
-
-        // 常用实例：一律静态工厂。无典范"单位向量"（单位向量不唯一），故不给 Identity。Zeros()/Empty()
-        // 复用私有 bool 构造（本体恒零向量，bool 只定有效性）。
-        [[nodiscard]] static Vec3 Zeros() { return Vec3(false); }
-        [[nodiscard]] static Vec3 Empty() { return Vec3(true); }
-
-        // ---- 代数：能以本类作 lhs 的，一律单参成员（lhs = *this 隐式传入）。任一操作数无效 → 失效
-        // 传播：向量结果返回 Empty()，标量结果（dot）返回 NaN；成员直接读取同类实例的私有数组。
-        // 加法：风场按高度插值要把两层的风按权相加（LidarForward 那一侧）。
         [[nodiscard]] Vec3 operator+(const Vec3 &b) const
         {
-            if (!valid_ || !b.valid_) return Empty();
-            return {(*this)[0] + b[0], (*this)[1] + b[1], (*this)[2] + b[2]};
+            return {x() + b.x(), y() + b.y(), z() + b.z()};
         }
-        // 标量乘统一使用 v*s，由成员运算符实现。
-        [[nodiscard]] Vec3 operator*(const double s) const
+        [[nodiscard]] Vec3 operator-(const Vec3 &b) const
         {
-            if (!valid_) return Empty();
-            return {(*this)[0] * s, (*this)[1] * s, (*this)[2] * s};
+            return {x() - b.x(), y() - b.y(), z() - b.z()};
         }
-
-        // dot/cross 都不是运算符（无中缀好处），单参成员会读成"a 点/叉 b"的假不对称——故都做成**静态
-        // 双参**对称形式。dot 失效返回 NaN（double 无 Empty；NaN 令后续比较失败，安全）。norm2/norm 建在
-        // dot/自身上，失效经 NaN 自动传播（sqrt(NaN)=NaN），无需各自再判。
+        [[nodiscard]] Vec3 operator-() const { return {-x(), -y(), -z()}; }
+        [[nodiscard]] Vec3 operator*(const double s) const { return {x() * s, y() * s, z() * s}; }
         [[nodiscard]] static double dot(const Vec3 &a, const Vec3 &b)
         {
-            if (!a.valid_ || !b.valid_) return NAN;
-            return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+            return a.x() * b.x() + a.y() * b.y() + a.z() * b.z();
         }
         [[nodiscard]] static Vec3 cross(const Vec3 &a, const Vec3 &b)
         {
-            if (!a.valid_ || !b.valid_) return Empty();
-            return {a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]};
+            return {a.y() * b.z() - a.z() * b.y(), a.z() * b.x() - a.x() * b.z(), a.x() * b.y() - a.y() * b.x()};
         }
-        // 模方 = ‖v‖²（v·v）：比大小 / 判退化用它，省一次 sqrt（数学上 ‖a‖<‖b‖ ⇔ ‖a‖²<‖b‖²，sqrt
-        // 吃算力，能不开方就不开方）。模长 ‖v‖：真要长度（归一化 / 取夹角弧度）才用，走 norm2 再开方。
         [[nodiscard]] double norm2() const { return dot(*this, *this); }
         [[nodiscard]] double norm() const { return std::sqrt(norm2()); }
-
-    private:
-        // 私有便捷构造：本体恒为零向量，bool 只定有效性（invalid=true → valid_=false）。Zeros()=
-        // Vec3(false)、Empty()=Vec3(true) 复用它。私有 + explicit 挡隐式转换。
-        explicit Vec3(const bool invalid) : std::array<double, 3>{}, valid_(!invalid) {}
-
-        bool valid_ = true;
     };
 
     class Mat3 : private std::array<double, 9>
@@ -105,6 +80,13 @@ namespace LinAlg
                     (*this)(2, 0) * B(0, 0) + (*this)(2, 1) * B(1, 0) + (*this)(2, 2) * B(2, 0),
                     (*this)(2, 0) * B(0, 1) + (*this)(2, 1) * B(1, 1) + (*this)(2, 2) * B(2, 1),
                     (*this)(2, 0) * B(0, 2) + (*this)(2, 1) * B(1, 2) + (*this)(2, 2) * B(2, 2)};
+        }
+
+        [[nodiscard]] Mat3 operator*(const double s) const
+        {
+            return {(*this)(0, 0) * s, (*this)(0, 1) * s, (*this)(0, 2) * s,
+                    (*this)(1, 0) * s, (*this)(1, 1) * s, (*this)(1, 2) * s,
+                    (*this)(2, 0) * s, (*this)(2, 1) * s, (*this)(2, 2) * s};
         }
 
         // 转置（正交阵的转置即逆）。

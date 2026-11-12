@@ -1,4 +1,5 @@
 #pragma once
+#include <optional>
 #include <cmath>
 #include <cstddef>
 #include <memory>
@@ -11,11 +12,11 @@
 #include "Matrix.h"
 
 // 一个时刻的等高间隔风廓线：winds 的第 i 层位于高度 winds.positionAt(i)（米），ENU 为东、北、上（米/秒）。
-// 数组按值属于本帧；发布后通过 const 份额共享，不另存高度数组、风速或风向。
+// 每层 optional 为空表示缺测，零向量表示有效静风。数组按值属于本帧；发布后通过 const 份额共享，不另存高度数组、风速或风向。
 struct VerticalWindProfileUnit
 {
     std::chrono::system_clock::time_point at;
-    LinearArray<LinAlg::Vec3> winds;
+    LinearArray<std::optional<LinAlg::Vec3>> winds;
 
     [[nodiscard]] bool hasValidGrid() const
     {
@@ -23,10 +24,10 @@ struct VerticalWindProfileUnit
     }
 
     // 按均匀网格直接定位相邻样本，以 ENU 分量线性插值；覆盖外取端值。
-    // 空/非法网格或非有限查询返回无效向量；无效邻点由 Vec3 运算传播。
-    [[nodiscard]] LinAlg::Vec3 windAt(const double heightM) const
+    // 空/非法网格、非有限查询或插值邻点缺测时返回 nullopt。
+    [[nodiscard]] std::optional<LinAlg::Vec3> windAt(const double heightM) const
     {
-        if (!hasValidGrid() || !std::isfinite(heightM)) return LinAlg::Vec3::Empty();
+        if (!hasValidGrid() || !std::isfinite(heightM)) return std::nullopt;
         if (heightM <= winds.start || winds.size() == 1) return winds.front();
         if (heightM >= winds.positionAt(winds.size() - 1)) return winds.back();
         const double position = (heightM - winds.start) / winds.step;
@@ -36,7 +37,8 @@ struct VerticalWindProfileUnit
         if (heightM == winds.positionAt(low)) return winds[low];
         if (heightM == winds.positionAt(low + 1)) return winds[low + 1];
         const double fraction = position - static_cast<double>(low);
-        return winds[low] * (1.0 - fraction) + winds[low + 1] * fraction;
+        if (!winds[low] || !winds[low + 1]) return std::nullopt;
+        return *winds[low] * (1.0 - fraction) + *winds[low + 1] * fraction;
     }
 };
 

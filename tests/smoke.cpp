@@ -2,12 +2,14 @@
 #include <chrono>
 #include <cmath>
 #include <memory>
+#include <limits>
 #include <optional>
 #include <type_traits>
 #include <vector>
 #include <QCoreApplication>
 #include "RadialWind.h"
 #include "WindProfile.h"
+#include "WindField.h"
 #include "LidarForward.h"
 // 私有数组存储不能被外部转换或直接访问；Joint 仍只继承向量接口。
 static_assert(std::is_base_of_v<std::array<double, 3>, LinAlg::Vec3>);
@@ -24,8 +26,8 @@ int main(int argc, char **argv)
 {
     QCoreApplication app(argc, argv);
     const auto now = std::chrono::system_clock::now();
-    using Winds = LinearArray<LinAlg::Vec3>;
-    VerticalWindProfileUnit frame{now, Winds(100.0, 25.0, {{1.0, 2.0, 3.0}})};
+    using Winds = LinearArray<std::optional<LinAlg::Vec3>>;
+    VerticalWindProfileUnit frame{now, Winds(100.0, 25.0, {LinAlg::Vec3{1.0, 2.0, 3.0}})};
     if (!frame.hasValidGrid() || frame.winds.positionAt(0) != 100.0 || frame.at != now) return 1;
     const WorldModel world(35.0, 60.0);
     const WorldPoseHistory history{{now, world}};
@@ -37,10 +39,10 @@ int main(int argc, char **argv)
     if (history2.at(0).get() != column.get()) return 3;
     column.reset();
     history2.append(std::make_shared<const VerticalWindProfileUnit>(
-        VerticalWindProfileUnit{now + std::chrono::seconds(1), Winds(40.0, 10.0, {{1, 0, 0}})}));
+        VerticalWindProfileUnit{now + std::chrono::seconds(1), Winds(40.0, 10.0, {LinAlg::Vec3{1, 0, 0}})}));
     if (history2.size() != 2 || old.expired()) return 4;
     history2.append(std::make_shared<const VerticalWindProfileUnit>(
-        VerticalWindProfileUnit{now + std::chrono::seconds(2), Winds(50.0, 10.0, {{2, 0, 0}})}));
+        VerticalWindProfileUnit{now + std::chrono::seconds(2), Winds(50.0, 10.0, {LinAlg::Vec3{2, 0, 0}})}));
     if (history2.size() != 2 || !old.expired() || history2.at(0)->winds.positionAt(0) != 40
         || history2.latest()->winds.positionAt(0) != 50) return 5;
     const LinearArray<double> axis(10, 15, {0, 0, 0, 0});
@@ -52,7 +54,7 @@ int main(int argc, char **argv)
     // 30° 仰角：高度 = 斜距 / 2；起点 0、门距 15 m。
     const auto column3 = WindProfile::Calc(beams, now);
     if (!column3 || column3->at != now || column3->winds.start != 0 || std::abs(column3->winds.positionAt(2) - 15) > 1e-9
-        || std::abs(column3->winds[2].z() - 6) > 1e-9) return 7;
+        || std::abs(column3->winds[2]->z() - 6) > 1e-9) return 7;
     // 各束斜距网格不一致或门距非正：不反演。
     beams[3].ws.step = 30.0;
     if (WindProfile::Calc(beams, now)) return 8;
@@ -74,29 +76,30 @@ int main(int argc, char **argv)
     const auto outOfBand = RadialWind::Calc(spectrum, 0.775, 80.0);
     if (std::abs(outOfBand.ws[0] - (18.0 - 80.0) * 0.775) > 0.01 || outOfBand.cnr[0] != calm.cnr[0]) return 13;
     if (!RadialWind::Calc(LinearArray2D<double>(2, 9, 0, 15, 10, 2, {1, 2}), 0.775, 18).ws.empty()) return 14;
-    // 默认构造与工厂仍将三个分量归零；有效性不随存储迁移而改变。
+    // 向量只存分量；有效静风与缺测由 optional 区分。
     const auto zero = [](const LinAlg::Vec3 &v) { return v.x() == 0 && v.y() == 0 && v.z() == 0; };
+    static_assert(sizeof(LinAlg::Vec3) == sizeof(std::array<double, 3>));
+    static_assert(!std::is_constructible_v<bool, LinAlg::Vec3>);
     const LinAlg::Vec3 defaultVector;
-    const auto zeros = LinAlg::Vec3::Zeros();
-    const auto empty = LinAlg::Vec3::Empty();
-    if (!defaultVector || !zeros || empty || !zero(defaultVector) || !zero(zeros) || !zero(empty)) return 15;
+    if (!zero(defaultVector) || !zero(LinAlg::Vec3::Zeros())) return 15;
     const LinAlg::Vec3 a(1, 2, 3), b(4, 5, 6);
-    const auto sum = a + b;
+    const auto sum = a + b, difference = a - b, negated = -a;
     const auto scaled = a * 2.0;
     const auto cross = LinAlg::Vec3::cross(a, b);
     if (sum.x() != 5 || sum.y() != 7 || sum.z() != 9
+        || difference.x() != -3 || difference.y() != -3 || difference.z() != -3
+        || negated.x() != -1 || negated.y() != -2 || negated.z() != -3
         || scaled.x() != 2 || scaled.y() != 4 || scaled.z() != 6
         || cross.x() != -3 || cross.y() != 6 || cross.z() != -3
         || LinAlg::Vec3::dot(a, b) != 32 || a.norm2() != 14
         || std::abs(a.norm() - std::sqrt(14.0)) > 1e-12) return 16;
-    if ((a + empty) || (empty + a) || (empty * 2.0) || LinAlg::Vec3::cross(a, empty)
-        || LinAlg::Vec3::cross(empty, a) || !std::isnan(LinAlg::Vec3::dot(a, empty))
-        || !std::isnan(empty.norm())) return 17;
-    auto copied = a;
-    copied = empty;
-    if (copied || !zero(copied)) return 18;
-    copied = a;
-    if (!copied || copied.x() != 1 || copied.y() != 2 || copied.z() != 3) return 19;
+    const VerticalWindProfileUnit hole{now, Winds(0, 10, {a, std::nullopt, b})};
+    if (!hole.windAt(0) || hole.windAt(5) || hole.windAt(10) || hole.windAt(15)
+        || !hole.windAt(20) || hole.windAt(0)->x() != 1 || hole.windAt(20)->z() != 6) return 17;
+    const auto still = WindField::uniform({now, Winds(0, 10, std::vector<std::optional<LinAlg::Vec3>>(2))}, 0, 0);
+    if (!still.windAt(5) || !zero(*still.windAt(5))) return 18;
+    const VerticalWindProfileUnit ramp{now, Winds(0, 10, {a, b})};
+    if (!ramp.windAt(5) || ramp.windAt(5)->x() != 2.5 || ramp.windAt(5)->z() != 4.5) return 19;
     // 非对称矩阵覆盖行优先索引、乘法、转置和求逆，避免对角矩阵掩盖行列颠倒。
     const LinAlg::Mat3 matrix(1, 2, 3, 0, 1, 4, 5, 6, 0);
     const LinAlg::Mat3 other(2, 0, 1, 1, 3, 0, 0, 2, 4);
@@ -104,6 +107,8 @@ int main(int argc, char **argv)
     const LinAlg::Mat3 inverseExpected(-24, 18, 5, 20, -15, -4, -5, 4, 1);
     const auto product = matrix * other;
     const auto transposed = matrix.transpose();
+    const auto scaledMatrix = matrix * -2.0;
+    const auto zeroProduct = matrix * 0.0;
     const auto inverse = matrix.inverse();
     static_assert(std::is_same_v<decltype(matrix.inverse()), std::optional<LinAlg::Mat3>>);
     if (!inverse) return 20;
@@ -114,6 +119,7 @@ int main(int argc, char **argv)
     for (int row = 0; row < 3; ++row) {
         for (int col = 0; col < 3; ++col) {
             if (defaultMatrix(row, col) != 0 || zeroMatrix(row, col) != 0
+                || scaledMatrix(row, col) != matrix(row, col) * -2.0 || zeroProduct(row, col) != 0
                 || product(row, col) != productExpected(row, col)
                 || transposed(row, col) != matrix(col, row)
                 || (*inverse)(row, col) != inverseExpected(row, col)
@@ -131,5 +137,11 @@ int main(int argc, char **argv)
     if (nearSingular.inverse()) return 24;
     writable = matrix;
     if (writable(1, 2) != 4) return 25;
+    for (int i = 0; i < 4; ++i)
+        beams[i] = {WorldModel(90.0 * i, 30.0), LinearArray<double>(0, 15, {0, 0})};
+    beams[0].ws[1] = std::numeric_limits<double>::quiet_NaN();
+    const auto missingLayer = WindProfile::Calc(beams, now);
+    if (!missingLayer || !missingLayer->winds[0] || !zero(*missingLayer->winds[0]) || missingLayer->winds[1]) return 26;
+    if (!std::isnan(LidarForward::radialWind(hole, WorldModel(0, 90), 10, 10, 0))) return 27;
     return 0;
 }

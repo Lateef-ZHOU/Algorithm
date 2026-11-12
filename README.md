@@ -1,5 +1,9 @@
 # Algorithm
 
+2026-11-12 用户定：Vec3 删除 valid_、Empty()、bool 转换和全部有效性判断，只保存三个 double。缺测由使用方的 std::optional<Vec3> 表达：风廓线每层及 windAt 返回值均使用 optional，插值遇到缺测返回 nullopt，有效静风仍为零向量。补齐 Vec3 的二元减法和一元取负，以及 Mat3 * double；不增加角色状态、视图或自由运算符。此决定取代此前保留 Vec3 有效位的约定。
+
+本轮验证：MSVC Release /W4 /WX、公开头编译及 CTest 2/2 通过；覆盖纯三分量约束、向量减法/取负、矩阵数乘、缺测插值与静风、反演缺测及径向缺测传播。
+
 2026-11-12 用户定：Mat3 删除 `valid_`、bool 转换、`Empty()` 及相关判断，只保存九个数。`inverse()` 返回 `std::optional<Mat3>`，沿用 `|det| < 1e-15` 的判据，失败返回 `std::nullopt`；风廓线反演和最近旋转迭代先判空再使用结果。SO3 求逆仍直接转置，Vec3 缺测有效位本轮保持。此决定取代下方前一轮保留矩阵有效性的约定。
 
 本轮验证：MSVC Release /W4 /WX 与公开头独立编译通过，Algorithm CTest 2/2 通过（正常求逆、零矩阵、非零奇异矩阵及原阈值拒绝）；本地 Algorithm 下游设备/任务测试程序增量构建和 `device_lifecycle` 1/1 通过。主程序固定依赖未改，未推送。

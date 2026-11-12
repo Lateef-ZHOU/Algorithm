@@ -12,6 +12,7 @@
 #include "WindField.h"
 #include "LidarForward.h"
 #include "SO3.h"
+#include "GimbalModel.h"
 #include "SiteCalibration.h"
 static_assert([] {
     constexpr SO3 identity;
@@ -63,7 +64,7 @@ static_assert(noexcept(SO3::exp(LinAlg::Vec3{})));
 static_assert(noexcept(SO3::fromApprox(LinAlg::Mat3{})));
 static_assert(noexcept(SO3::nearestRotation(LinAlg::Mat3{})));
 static_assert(noexcept(SO3::logRotation(LinAlg::Mat3{})));
-static_assert(noexcept(SO3::Wrap360(0.0)));
+static_assert(noexcept(Wrap360(0.0)));
 // 私有数组存储不能被外部转换或直接访问；Joint 仍只继承向量接口。
 static_assert(std::is_base_of_v<std::array<double, 3>, LinAlg::Vec3>);
 static_assert(!std::is_convertible_v<LinAlg::Vec3 *, std::array<double, 3> *>);
@@ -306,5 +307,9 @@ int main(int argc, char **argv)
     const auto singleAxis = SiteCalibration::estimateFromSamples(samples);
     if (!singleAxis.ok || singleAxis.offsetResolved || singleAxis.residualDeg > 1e-5) return 34;
     if (SiteCalibration::estimateFromSamples({}).ok) return 35;
+    // 角度回绕归装配模型；保留负角、整圈与带偏置关节窗的行为。
+    if (Wrap360(-30.0) != 330.0 || Wrap360(390.0) != 30.0
+        || Wrap360(360.0) != 0.0 || Wrap360(-360.0) != 0.0
+        || Joint({1, 0, 0}, -180.0, 190.0).value() != -170.0) return 36;
     return 0;
 }

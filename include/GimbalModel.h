@@ -14,6 +14,13 @@
 // SO3 是"朝向本身"，本文件是"哪种装配、作动到哪儿会得到那个朝向"——两层，上层包含下层。
 // 模型实例即一个位形（谈位形不谈指向）；角量一律是度。
 
+// 角度回绕到 [0, 360)（度）：供关节进窗及反解收尾使用。
+[[nodiscard]] inline double Wrap360(double deg) noexcept
+{
+    deg = std::fmod(deg, 360.0);
+    return deg < 0.0 ? deg + 360.0 : deg;
+}
+
 // ============================================================
 // Joint — 一根关节：带符号单位轴向（IS-A LinAlg::Vec3）+ **窗的偏置** + **当前作动值**（°）
 //
@@ -35,7 +42,7 @@ public:
     //（任意实数；已在窗里的原样收下，否则折进窗）。非 explicit：便于 GimbalModel 列表构造 {{x,y,z}, offset, deg}。
     Joint(const LinAlg::Vec3 &axis, const double offset, const double deg)
         : LinAlg::Vec3(axis),
-          value_(deg >= offset && deg < offset + 360.0 ? deg : offset + SO3::Wrap360(deg - offset))
+          value_(deg >= offset && deg < offset + 360.0 ? deg : offset + Wrap360(deg - offset))
     {
     }
 
@@ -167,10 +174,10 @@ protected:
         const double e02 = E(0, 2) < -1.0 ? -1.0 : (E(0, 2) > 1.0 ? 1.0 : E(0, 2)); // sin θ₂
         const double c2 = std::hypot(E(0, 0), E(0, 1));                             // |cos θ₂|
         if (c2 <= kPoleCos)
-            return {SO3::Wrap360(std::atan2(e02 * E(1, 0), E(1, 1)) * R2D), // θ₁（θ₃ 已折进来）
+            return {Wrap360(std::atan2(e02 * E(1, 0), E(1, 1)) * R2D), // θ₁（θ₃ 已折进来）
                     std::asin(e02) * R2D,                                   // θ₂ = ±90°
                     0.0};                                                   // θ₃ 取 0 作代表
-        return {SO3::Wrap360(std::atan2(-E(1, 2), E(2, 2)) * R2D), // θ₁
+        return {Wrap360(std::atan2(-E(1, 2), E(2, 2)) * R2D), // θ₁
                 std::asin(e02) * R2D,                              // θ₂
                 std::atan2(-E(0, 1), E(0, 0)) * R2D};              // θ₃
     }

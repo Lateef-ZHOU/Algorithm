@@ -6,7 +6,7 @@
 
 // 角度单位：设备、UI、保存及 GimbalModel 的关节角使用度。
 // exp 的旋转向量与 logRotation 的返回向量以弧度表示角量；调用方负责度/弧度转换。
-// Wrap360 接收并返回度。此处不保存关节角，也不负责装配模型的单位转换。
+// 此处不保存关节角，也不负责装配模型的角度回绕与单位转换。
 //
 // SO3 以 Mat3 保存朝向，提供旋转复合、逆旋转及相关算法，不增加成员状态。
 // 公开继承 Mat3，通用算法直接借用 const Mat3& 或复制矩阵值。
@@ -26,13 +26,6 @@ public:
     // 复合保型（左乘）：旋转不可交换，顺序固定。
     using LinAlg::Mat3::operator*; // 同时保留通用矩阵乘法和数乘，无转发。
     [[nodiscard]] constexpr SO3 operator*(const SO3 &o) const noexcept { return SO3(LinAlg::Mat3::operator*(o)); }
-
-    // 角度回绕到 [0, 360)（关节进窗、反解收尾用）。
-    [[nodiscard]] static double Wrap360(double deg) noexcept
-    {
-        deg = std::fmod(deg, 360.0);
-        return deg < 0.0 ? deg + 360.0 : deg;
-    }
 
     // ── SO(3) 流形工具（手眼标定 / 装配模型用）──
     // 指数映射（Rodrigues）：旋转向量 axis·angle（弧度）→ SO3。PoE 正向的积木。

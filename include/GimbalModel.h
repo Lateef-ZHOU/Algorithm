@@ -1,5 +1,6 @@
 #pragma once
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <chrono>
 #include <concepts>
@@ -29,7 +30,8 @@
 }
 
 // ============================================================
-// Joint — 一根关节：带符号单位轴向（IS-A LinAlg::Vec3）+ **窗的偏置** + **当前作动值**（°）
+// Joint — 一根关节：带符号单位轴向（IS-A LinAlg::Vec3）+ 已归入窗口的作动值（°）。
+// 窗口偏置仅用于构造时归一化，不另存为成员，也不表示设备行程。
 //
 // 把"轴向"、"这根轴的角从哪儿数起"、"它此刻转到哪"绑在一起：轴向继续当 Vec3 用（PoE 连乘按基类切片，正向不变）。
 // **关节没有范围、只有窗**（用户定）：一根转轴的作动值本来就是整整一圈，窗只定这一圈从哪儿数起（偏置 offset）——方位 / 水平
@@ -47,14 +49,14 @@ class Joint : public LinAlg::Vec3
 public:
     // 轴向 + 窗的偏置 offset（整圈从 offset 数起，窗 = [offset, offset+360°)；它不是限位，只定从哪儿数）+ 作动值
     //（任意实数；已在窗里的原样收下，否则折进窗）。非 explicit：便于 GimbalModel 列表构造 {{x,y,z}, offset, deg}。
-    Joint(const LinAlg::Vec3 &axis, const double offset, const double deg)
+    constexpr Joint(const LinAlg::Vec3 &axis, const double offset, const double deg) noexcept
         : LinAlg::Vec3(axis),
           value_(deg >= offset && deg < offset + 360.0 ? deg : offset + Wrap360(deg - offset))
     {
     }
 
     // 本轴此刻的作动值，落在本轴的窗里。
-    [[nodiscard]] double value() const { return value_; }
+    [[nodiscard]] constexpr double value() const noexcept { return value_; }
 
 private:
     double value_;
@@ -74,7 +76,7 @@ concept GimbalModelLike = std::derived_from<T, GimbalModel> && requires(const SO
 // GimbalModel — 一台云台的**一个位形**（关节列表，每根关节自带当前值）：位形 ↔ 朝向
 //
 // 定朝向需「轴序 / 内外旋 / 符号」约定——本质是把每根关节的（带符号）单位轴向按复合顺序排成一串。
-// 关节列表**就是模型的核心数据**，轴数即表长、不写死；每个 Joint 自带作动范围。指数积(PoE)/旋量：
+// 关节列表就是模型的核心数据，轴数即表长；每个 Joint 保存归窗后的作动值。指数积(PoE)/旋量：
 //     R(θ₁,…,θ_N) = ∏ exp(θ_i[û_i]×)   （内旋=动轴=正序连乘）
 //
 // 正向 toOrientation 通用且简单，收在基类。**反向（朝向 → 位形）是真逆运动学**，通用解复杂度极高、
@@ -83,7 +85,8 @@ concept GimbalModelLike = std::derived_from<T, GimbalModel> && requires(const SO
 // **基类不可实例化**（构造 / 析构皆 protected）：一袋任意关节没有已知反解，不算一台模型。
 //
 // 私有继承 vector 仅用于关节存储；容器转换、写入口及比较不向外公开。
-// 对外保留 axis() 只读访问，具体模型仍可整体赋值。
+// axis() 仅供派生模型只读访问；整体赋值使用具体模型类型。
+// 调用方不得经 GimbalModel 引用或指针对基类子对象赋值，以免破坏具体模型的轴数、轴序与固定轴配置。
 //
 // 「两个模型间换算」（世界 ↔ 云台）**不做成成员**——它是两台模型 + 一个安装朝向的关系，不属于
 // 任一模型；就是几行 SO3 复合（`toOrientation` / `inverseRotation` / `fromOrientation`），住在持有安装标定的
@@ -92,17 +95,13 @@ concept GimbalModelLike = std::derived_from<T, GimbalModel> && requires(const SO
 class GimbalModel : private std::vector<Joint>
 {
 public:
-
-    // 第 i 根关节（**只读**）：各模型自己的读口（azimuth() / pan() 等）与几何换算走它。关节没有范围（整圈），
-    // 写入口一概不开。
-    [[nodiscard]] const Joint &axis(const std::size_t i) const { return (*this)[i]; }
-
     // 两个位形之间的**距离**（°）：逐轴取圆周差，取最大者——量的是"每根关节离目标值多远"，不是两个朝向差多远
     //（后者是 SO(3) 上的测地角；判到位不用它，云台的每根关节都得到位，用户定）。
     //   · **圆周差**：每根关节都是一圈，0° 与 360° 是同一处，直接相减在跨零时会得出近一整圈的假距离——实机：
     //     命令 0°、停在 359.97°，差 359.97 实为 0.03。算法（用户提出）：两角差的绝对值超过半周，就取 360 − |差|。
     //   · **取最大者**：保持"每轴都在容差内"的含义，族级收集器的容差照旧按单轴度数给。
     // 仅接收两个同型的完整模型（WorldModel 与 PanTiltModel 比不了）；调用面写具体型（PanTiltModel::distance）。
+    // 同型实例须保持相同轴数、轴序和轴向；concept 只检查接口，不验证这些配置。
     template <GimbalModelLike Model>
     [[nodiscard]] static double distance(const Model &a, const Model &b)
     {
@@ -115,17 +114,20 @@ public:
     // **本位形**的朝向（PoE 正向，通用）：R = ∏ exp(θ_i·û_i)，θ_i 取自各关节自己的当前值。
     // **无参**：位形就在自己身上。两个位形就是两个对象，换算写成
     //     mounting.toOrientation().inverseRotation() * worldTarget.toOrientation()
-    [[nodiscard]] SO3 toOrientation() const
+    [[nodiscard]] SO3 toOrientation() const noexcept
     {
         constexpr double D2R = std::numbers::pi / 180.0;
         SO3 R = SO3::Identity();
         for (const Joint &j : *this)
-            R = R * SO3::exp(j * (j.value() * D2R)); // 逐轴轴角指数(各保证正交)再复合
+            R = R * SO3::exp(j * (j.value() * D2R)); // 轴向须为单位向量；通用关节链不要求各轴互相正交。
         return R;
     }
 
 protected:
-    explicit GimbalModel(std::vector<Joint> joints) : std::vector<Joint>(std::move(joints)) {}
+    // 派生模型按自身固定轴数访问；不提供分量写入口。
+    [[nodiscard]] constexpr const Joint &axis(const std::size_t i) const noexcept { return (*this)[i]; }
+
+    explicit GimbalModel(std::vector<Joint> joints) noexcept : std::vector<Joint>(std::move(joints)) {}
     // **非虚 + protected**：本类一个虚函数都没有，而位形从不经基类指针删除（它们是被按值造、
     // 按值传的东西）。protected 顺带封死 `delete (GimbalModel *)p`——同 Collector / GMBFamily。
     ~GimbalModel() = default;
@@ -150,16 +152,16 @@ public:
     // 摆到这个世界朝向：三个角任意实数，各折进自己的窗、不坍缩。翻滚默认 0（见类注）。
     // 窗写在关节上：方位 [0°, 360°)（罗盘方向），高度 / 翻滚 [−180°, 180°)（以水平为零）；读口与界面用同一张窗。
     WorldModel(const double azimuth, const double elevation, const double roll = 0.0)
-        : GimbalModel({{{0.0, 0.0, -1.0}, 0.0, azimuth},     // az 方位
-                       {{1.0, 0.0, 0.0}, -180.0, elevation}, // el 高度
-                       {{0.0, -1.0, 0.0}, -180.0, roll}})    // roll 翻滚
+        : GimbalModel({{kAxes[0], 0.0, azimuth},
+                       {kAxes[1], -180.0, elevation},
+                       {kAxes[2], -180.0, roll}})
     {
     }
     WorldModel() : WorldModel(0.0, 0.0, 0.0) {} // 归零位：水平正北
 
-    [[nodiscard]] double azimuth() const { return axis(0).value(); }
-    [[nodiscard]] double elevation() const { return axis(1).value(); }
-    [[nodiscard]] double roll() const { return axis(2).value(); }
+    [[nodiscard]] constexpr double azimuth() const noexcept { return axis(0).value(); }
+    [[nodiscard]] constexpr double elevation() const noexcept { return axis(1).value(); }
+    [[nodiscard]] constexpr double roll() const noexcept { return axis(2).value(); }
 
     // E = UᵀRU 转到本模型关节基，按标准内旋 XYZ 提取三个角（度）。
     // 方位归 [0, 360)，高度取 [-90, 90]，翻滚由构造函数归 [-180, 180)。
@@ -168,7 +170,7 @@ public:
     {
         constexpr double R2D = 180.0 / std::numbers::pi;
         // 极点带宽与代表解沿用本模型约定。
-        const LinAlg::Mat3 E = WorldModel().jointBasis(R);
+        const LinAlg::Mat3 E = jointBasis(R);
         const double e02 = E(0, 2) < -1.0 ? -1.0 : (E(0, 2) > 1.0 ? 1.0 : E(0, 2)); // sin θ₂
         const double c2 = std::hypot(E(0, 0), E(0, 1));                             // |cos θ₂|
         if (c2 <= kPoleCos)
@@ -181,6 +183,12 @@ public:
     }
 
 private:
+    // 构造与反解换基共用同一份固定轴向，反解无需构造归零位形。
+    static constexpr std::array<LinAlg::Vec3, 3> kAxes{
+        LinAlg::Vec3{0.0, 0.0, -1.0},
+        LinAlg::Vec3{1.0, 0.0, 0.0},
+        LinAlg::Vec3{0.0, -1.0, 0.0}};
+
     // 极点带宽：|cos θ₂| ≤ kPoleCos 按"光指着极点"收（本模型反解使用，双轴模型复用结果）。
     // **带宽取 ±0.1°，不是"正好 90°"**（用户定）：严格的 90° 谁也到不了——浮点会丢精度，设备更有误差。
     // 落在带内就按极点收，换来的是读数**稳定**：带外 0.05° 处俯仰动一点方位就甩几十度。
@@ -192,15 +200,15 @@ private:
     static constexpr double kPoleCos = 1.7453284e-3; // = sin(0.1°) = cos(89.9°)
 
     // 本模型固定关节基下的朝向；不向任意关节链提供这套反解假设。
-    [[nodiscard]] LinAlg::Mat3 jointBasis(const SO3 &R) const
+    [[nodiscard]] static constexpr LinAlg::Mat3 jointBasis(const SO3 &R) noexcept
     {
         const LinAlg::Mat3 U = orthoBasis();
         return U.transpose() * R * U;
     }
 
-    [[nodiscard]] LinAlg::Mat3 orthoBasis() const
+    [[nodiscard]] static constexpr LinAlg::Mat3 orthoBasis() noexcept
     {
-        const LinAlg::Vec3 a0 = axis(0), a1 = axis(1), a2 = axis(2);
+        const auto &a0 = kAxes[0], &a1 = kAxes[1], &a2 = kAxes[2];
         return {a0.x(), a1.x(), a2.x(),
                 a0.y(), a1.y(), a2.y(),
                 a0.z(), a1.z(), a2.z()};
@@ -242,8 +250,8 @@ public:
     }
     PanTiltModel() : PanTiltModel(0.0, 0.0) {} // 归零位，一个真实合法的位形
 
-    [[nodiscard]] double pan() const { return axis(0).value(); }
-    [[nodiscard]] double tilt() const { return axis(1).value(); }
+    [[nodiscard]] constexpr double pan() const noexcept { return axis(0).value(); }
+    [[nodiscard]] constexpr double tilt() const noexcept { return axis(1).value(); }
 
     // 朝向 → 位形：目标翻滚忽略，取 WorldModel 反解的前两个分量（见类注）；设备行程由官邸造斗时查。
     [[nodiscard]] static PanTiltModel fromOrientation(const SO3 &R)

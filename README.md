@@ -1,5 +1,11 @@
 # Algorithm
 
+2026-11-13 用户定：WorldModel 的固定轴向集中为私有静态常量，构造与反解换基共用；换基函数改为静态，删除反解中仅为读取轴向而创建的临时 WorldModel。axis 收为 protected，只供派生模型读取。Joint 的构造与读值、模型角度读口及换基补齐适用的 constexpr/noexcept；正向合成和关节容器移动构造补 noexcept。窗口外归一化仍为运行期计算，具体模型构造及反解返回值涉及容器分配，不标 noexcept。
+
+纠正窗口偏置不持久保存、关节角窗口不是设备行程、通用关节链不要求轴间正交等注释。整体赋值使用具体模型，不经 GimbalModel 引用或指针改写基类子对象；distance 要求同型实例保持一致的轴数、轴序和轴向，不增加运行期检查。反解公式、换基乘法顺序、阈值和极点代表解保持。
+
+本轮验证：Windows / MSVC Release 增量构建及公开头独立编译通过，无编译警告；Algorithm 2/2、TaskCore 模块冒烟与 GMB 收集器测试 2/2 通过。编译期检查 axis 的访问边界、只读返回类型、常量关节构造及 noexcept；保留普通姿态、极点带内外、双轴反解和标定回归。未推送。
+
 2026-11-13 用户定：新增 GimbalModelLike，要求公开继承 GimbalModel，并提供接受 const SO3&、精确返回自身类型的静态 fromOrientation。GimbalModel::distance 以此约束同型完整模型，WorldModel/PanTiltModel 定义完成后用 static_assert 检查。concept 只检查接口，不证明反解存在、唯一或与正解互逆；公式、阈值、极点和双轴忽略翻滚的行为不变。型号标签模板不属于位形模型，不套用该约束。
 
 本轮验证：MSVC Release 增量构建与公开头独立编译通过，无编译警告；Algorithm 2/2、TaskCore 模块冒烟与 GMB 收集器测试 2/2 通过。编译期验证拒绝缺反解、错返回类型、继承父类反解、无继承及私有继承的类型，同时确认 distance 入口拒绝这些类型；保留普通姿态和极点回归。未推送。

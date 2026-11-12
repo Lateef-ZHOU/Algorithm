@@ -97,7 +97,24 @@ template<class T> concept PublicJointContainer = requires(T &v) { v.clear(); v[0
 template<class T> concept PublicEquality = requires(const T &a, const T &b) { a == b; };
 static_assert(!PublicJointContainer<WorldModel> && !PublicJointContainer<PanTiltModel>);
 static_assert(!PublicEquality<WorldModel> && !PublicEquality<PanTiltModel>);
-static_assert(std::is_same_v<decltype(WorldModel{}.axis(0)), const Joint&>);
+template<class T> concept PublicAxis = requires(const T &v) { v.axis(0); };
+static_assert(!PublicAxis<GimbalModel> && !PublicAxis<WorldModel> && !PublicAxis<PanTiltModel>);
+// 测试派生类可读关节，生产模型不公开该入口。
+struct AxisProbe : WorldModel { using GimbalModel::axis; };
+static_assert(std::is_same_v<decltype(std::declval<const AxisProbe&>().axis(0)), const Joint&>);
+static_assert(noexcept(std::declval<const AxisProbe&>().axis(0)));
+static_assert([] {
+    constexpr Joint joint({0, 0, -1}, 0, 35);
+    return joint.value() == 35 && joint.z() == -1;
+}());
+static_assert(noexcept(Joint({0, 0, -1}, 0, 35)));
+static_assert(noexcept(std::declval<const Joint&>().value()));
+static_assert(noexcept(std::declval<const WorldModel&>().azimuth()));
+static_assert(noexcept(std::declval<const WorldModel&>().elevation()));
+static_assert(noexcept(std::declval<const WorldModel&>().roll()));
+static_assert(noexcept(std::declval<const PanTiltModel&>().pan()));
+static_assert(noexcept(std::declval<const PanTiltModel&>().tilt()));
+static_assert(noexcept(std::declval<const GimbalModel&>().toOrientation()));
 static_assert(std::is_copy_assignable_v<WorldModel> && std::is_move_assignable_v<WorldModel>);
 static_assert(std::is_copy_assignable_v<PanTiltModel> && std::is_move_assignable_v<PanTiltModel>);
 // 私有数组存储不能被外部转换或直接访问；Joint 仍只继承向量接口。

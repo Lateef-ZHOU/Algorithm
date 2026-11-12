@@ -21,6 +21,13 @@
     return deg < 0.0 ? deg + 360.0 : deg;
 }
 
+// 最短无向角距离（度），范围 [0, 180]。
+[[nodiscard]] inline double AngularDistance(double a, double b) noexcept
+{
+    const double d = std::fmod(std::abs(a - b), 360.0);
+    return d > 180.0 ? 360.0 - d : d;
+}
+
 // ============================================================
 // Joint — 一根关节：带符号单位轴向（IS-A LinAlg::Vec3）+ **窗的偏置** + **当前作动值**（°）
 //
@@ -92,10 +99,7 @@ public:
     {
         double worst = 0.0;
         for (std::size_t i = 0; i < a.size(); ++i)
-        {
-            const double d = std::fmod(std::abs(a[i].value() - b[i].value()), 360.0);
-            worst = std::max(worst, d > 180.0 ? 360.0 - d : d);
-        }
+            worst = std::max(worst, AngularDistance(a[i].value(), b[i].value()));
         return worst;
     }
 

@@ -1,5 +1,7 @@
 # Algorithm
 
+2026-11-13 用户定：在 GimbalModel.h 的 Wrap360 后提取 AngularDistance，返回 [0, 180] 度的最短无向角距离；GimbalModel::distance 复用它并继续取各关节距离的最大值。不引入角度类型，保留原公式与行为。Windows / MSVC Release 增量构建、公开头独立编译及 Algorithm CTest 2/2（含模块冒烟）通过，无编译警告；未推送。
+
 2026-11-12 用户定：GimbalModel 私有继承 std::vector<Joint>，删除 joints_ 成员，关节存储与遍历直接使用基类。对外仍只提供 axis() 只读关节访问，容器转换、写入口和比较不公开；具体位形保留整体赋值，构造参数、正反解、圆周距离和极点阈值不变。清理旧的“不使用私有继承”说明。
 
 本轮验证：Windows / MSVC Release 增量构建、公开头独立编译通过，无编译警告；Algorithm 2/2、使用本地 Algorithm 的 TaskCore 5/5（含界面冒烟）通过。验证覆盖容器接口不可见、关节只读、位形赋值、正反解、跨零距离及 Qt 元类型登记；未推送。

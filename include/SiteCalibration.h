@@ -96,12 +96,12 @@ public:
             const Vec3 r0{M(0, 0), M(0, 1), M(0, 2)}, r1{M(1, 0), M(1, 1), M(1, 2)}, r2{M(2, 0), M(2, 1), M(2, 2)};
             const Vec3 cof[3] = {Vec3::cross(r1, r2), Vec3::cross(r2, r0), Vec3::cross(r0, r1)};
             const double scale = std::sqrt(r0.norm2() + r1.norm2() + r2.norm2()); // ‖M‖（Frobenius 范数）
-            if (scale > 0.0)
-                for (int r = 0; r < 3; ++r)
+            for (int r = 0; r < 3; ++r)
+                if (const auto correction = cof[r] / scale)
                 {
-                    M(r, 0) += cof[r].x() / scale;
-                    M(r, 1) += cof[r].y() / scale;
-                    M(r, 2) += cof[r].z() / scale;
+                    M(r, 0) += correction->x();
+                    M(r, 1) += correction->y();
+                    M(r, 2) += correction->z();
                 }
         }
         Mat3 Roff = Mat3::Identity();

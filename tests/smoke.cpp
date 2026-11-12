@@ -21,6 +21,21 @@ static_assert(!PublicArrayAccess<Joint>);
 static_assert(std::is_base_of_v<std::array<double, 9>, LinAlg::Mat3>);
 static_assert(!std::is_convertible_v<LinAlg::Mat3 *, std::array<double, 9> *>);
 static_assert(!PublicArrayAccess<LinAlg::Mat3>);
+static_assert([] {
+    constexpr LinAlg::Vec3 v(2, -4, 6);
+    constexpr auto positive = v / 2, negative = v / -2;
+    if (!positive || !negative || positive->x() != 1 || positive->y() != -2 || positive->z() != 3
+        || negative->x() != -1 || negative->y() != 2 || negative->z() != -3) return false;
+    if (v / 0.0 || v / -0.0 || v / 0.5e-12 || v / -0.5e-12
+        || !(v / 1e-12) || !(v / -1e-12)) return false;
+    constexpr LinAlg::Mat3 a(1, -2, 3, -4, 5, -6, 7, -8, 9);
+    constexpr LinAlg::Mat3 b(9, 8, -7, 6, -5, 4, -3, 2, 1);
+    constexpr auto sum = a + b, difference = a - b;
+    for (int r = 0; r < 3; ++r)
+        for (int c = 0; c < 3; ++c)
+            if (sum(r, c) != a(r, c) + b(r, c) || difference(r, c) != a(r, c) - b(r, c)) return false;
+    return noexcept(v / 2) && noexcept(a + b) && noexcept(a - b);
+}());
 // 真正常量求值，防止只标 constexpr 却仍依赖运行期调用。
 static_assert([] {
     constexpr LinAlg::Vec3 a(1, 2, 3), b(4, 5, 6);
@@ -180,5 +195,39 @@ int main(int argc, char **argv)
     for (int row = 0; row < 3; ++row)
         for (int col = 0; col < 3; ++col)
             if (std::abs(cancelledRotation(row, col) - (row == col ? 1.0 : 0.0)) > 1e-12) return 28;
+    // 与改写前的逐元素迭代比对，包含求逆失败及 32 次迭代仍未收敛的输入。
+    const auto previousIteration = [](LinAlg::Mat3 R) {
+        for (int it = 0; it < 32; ++it) {
+            const auto inv = R.inverse();
+            if (!inv) break;
+            const auto transposedInv = inv->transpose();
+            LinAlg::Mat3 next;
+            double diff = 0;
+            for (int r = 0; r < 3; ++r)
+                for (int c = 0; c < 3; ++c) {
+                    next(r, c) = 0.5 * (R(r, c) + transposedInv(r, c));
+                    diff += std::abs(next(r, c) - R(r, c));
+                }
+            R = next;
+            if (diff < 1e-12) break;
+        }
+        return R;
+    };
+    const std::array inputs{matrix, singular, zeroMatrix, LinAlg::Mat3::Identity(),
+        LinAlg::Mat3(1e-14, 0, 0, 0, 1, 0, 0, 0, 1),
+        LinAlg::Mat3(-2, 0, 0, 0, 3, 0, 0, 0, 4)};
+    for (const auto &input : inputs) {
+        const auto actual = SO3::nearestRotation(input), expected = previousIteration(input);
+        for (int r = 0; r < 3; ++r)
+            for (int c = 0; c < 3; ++c)
+                if (actual(r, c) != expected(r, c)) return 29;
+    }
+    const auto recovered = SO3::logRotation(rotation);
+    if ((recovered - LinAlg::Vec3(0.2, -0.3, 0.4)).norm() > 1e-12
+        || !zero(SO3::logRotation(LinAlg::Mat3::Identity()))
+        || SO3::expmap(LinAlg::Vec3(0.5e-12, 0, 0))(1, 2) != 0
+        || SO3::expmap(LinAlg::Vec3(1e-12, 0, 0))(1, 2) != -std::sin(1e-12)) return 30;
+    const double below = std::nextafter(1e-12, 0.0);
+    if (a / below || a / -below) return 31;
     return 0;
 }

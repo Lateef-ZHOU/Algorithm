@@ -57,10 +57,10 @@ public:
     [[nodiscard]] static LinAlg::Mat3 expmap(const LinAlg::Vec3 &rotvec)
     {
         const double th = rotvec.norm();
-        if (th < 1e-12) return LinAlg::Mat3::Identity();
-        const LinAlg::Vec3 u = rotvec * (1.0 / th);
+        const auto u = rotvec / th;
+        if (!u) return LinAlg::Mat3::Identity();
         const double c = std::cos(th), s = std::sin(th), k = 1.0 - c;
-        const double x = u.x(), y = u.y(), z = u.z();
+        const double x = u->x(), y = u->y(), z = u->z();
         return {c + k * x * x, k * x * y - s * z, k * x * z + s * y,
                 k * y * x + s * z, c + k * y * y, k * y * z - s * x,
                 k * z * x - s * y, k * z * y + s * x, c + k * z * z};
@@ -74,15 +74,12 @@ public:
             const auto Rinv = R.inverse();
             if (!Rinv)
                 break; // M 奇异 → 提前退出，det 自检会判退化
-            const LinAlg::Mat3 Rit = Rinv->transpose();
+            const LinAlg::Mat3 next = (R + Rinv->transpose()) * 0.5;
+            const LinAlg::Mat3 delta = next - R;
             double diff = 0.0;
-            LinAlg::Mat3 next;
             for (int r = 0; r < 3; ++r)
                 for (int c = 0; c < 3; ++c)
-                {
-                    next(r, c) = 0.5 * (R(r, c) + Rit(r, c));
-                    diff += std::abs(next(r, c) - R(r, c));
-                }
+                    diff += std::abs(delta(r, c));
             R = next;
             if (diff < 1e-12)
                 break;
@@ -96,10 +93,10 @@ public:
         cosA = cosA < -1.0 ? -1.0 : (cosA > 1.0 ? 1.0 : cosA);
         const double angle = std::acos(cosA);
         const LinAlg::Vec3 w{R(2, 1) - R(1, 2), R(0, 2) - R(2, 0), R(1, 0) - R(0, 1)};
-        const double s = w.norm();
-        if (s < 1e-12)
+        const auto axis = w / w.norm();
+        if (!axis)
             return LinAlg::Vec3::Zeros(); // 近单位 → 零旋转
-        return w * (angle / s);           // = angle · 单位轴
+        return *axis * angle;
     }     // 旋转对数（SO(3)→so(3)，弧度）
 
 private:

@@ -87,6 +87,7 @@ concept GimbalModelLike = std::derived_from<T, GimbalModel> && requires(const SO
 // 私有继承 vector 仅用于关节存储；容器转换、写入口及比较不向外公开。
 // axis() 仅供派生模型只读访问；整体赋值使用具体模型类型。
 // 调用方不得经 GimbalModel 引用或指针对基类子对象赋值，以免破坏具体模型的轴数、轴序与固定轴配置。
+// 移动转交关节存储；移出后的对象仅用于析构或重新赋值，恢复前不读角度、不做正解或距离计算。
 //
 // 「两个模型间换算」（世界 ↔ 云台）**不做成成员**——它是两台模型 + 一个安装朝向的关系，不属于
 // 任一模型；就是几行 SO3 复合（`toOrientation` / `inverseRotation` / `fromOrientation`），住在持有安装标定的
@@ -95,6 +96,11 @@ concept GimbalModelLike = std::derived_from<T, GimbalModel> && requires(const SO
 class GimbalModel : private std::vector<Joint>
 {
 public:
+    GimbalModel(const GimbalModel &) = default;
+    GimbalModel &operator=(const GimbalModel &) = default;
+    GimbalModel(GimbalModel &&) noexcept = default;
+    GimbalModel &operator=(GimbalModel &&) noexcept = default;
+
     // 两个位形之间的**距离**（°）：逐轴取圆周差，取最大者——量的是"每根关节离目标值多远"，不是两个朝向差多远
     //（后者是 SO(3) 上的测地角；判到位不用它，云台的每根关节都得到位，用户定）。
     //   · **圆周差**：每根关节都是一圈，0° 与 360° 是同一处，直接相减在跨零时会得出近一整圈的假距离——实机：
@@ -171,7 +177,7 @@ public:
         constexpr double R2D = 180.0 / std::numbers::pi;
         // 极点带宽与代表解沿用本模型约定。
         const LinAlg::Mat3 E = jointBasis(R);
-        const double e02 = E(0, 2) < -1.0 ? -1.0 : (E(0, 2) > 1.0 ? 1.0 : E(0, 2)); // sin θ₂
+        const double e02 = std::clamp(E(0, 2), -1.0, 1.0); // sin θ₂
         const double c2 = std::hypot(E(0, 0), E(0, 1));                             // |cos θ₂|
         if (c2 <= kPoleCos)
             return {Wrap360(std::atan2(e02 * E(1, 0), E(1, 1)) * R2D), // θ₁（θ₃ 已折进来）

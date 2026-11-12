@@ -117,6 +117,9 @@ static_assert(noexcept(std::declval<const PanTiltModel&>().tilt()));
 static_assert(noexcept(std::declval<const GimbalModel&>().toOrientation()));
 static_assert(std::is_copy_assignable_v<WorldModel> && std::is_move_assignable_v<WorldModel>);
 static_assert(std::is_copy_assignable_v<PanTiltModel> && std::is_move_assignable_v<PanTiltModel>);
+static_assert(std::is_copy_constructible_v<WorldModel> && std::is_copy_constructible_v<PanTiltModel>);
+static_assert(std::is_nothrow_move_constructible_v<WorldModel> && std::is_nothrow_move_assignable_v<WorldModel>);
+static_assert(std::is_nothrow_move_constructible_v<PanTiltModel> && std::is_nothrow_move_assignable_v<PanTiltModel>);
 // 私有数组存储不能被外部转换或直接访问；Joint 仍只继承向量接口。
 static_assert(std::is_base_of_v<std::array<double, 3>, LinAlg::Vec3>);
 static_assert(!std::is_convertible_v<LinAlg::Vec3 *, std::array<double, 3> *>);
@@ -172,6 +175,30 @@ static_assert([] {
         && noexcept(LinAlg::Mat3::Identity()) && noexcept(LinAlg::Mat3::Zeros());
 }());
 using RxTime = std::chrono::system_clock::time_point;
+template<class Model>
+bool modelStorageTransfer()
+{
+    struct Probe : Model {
+        using Model::Model;
+        using GimbalModel::axis;
+    };
+    Probe source(35.0, 60.0);
+    const Joint *storage = &source.axis(0);
+    Probe copied(source);
+    if (&copied.axis(0) == storage || copied.axis(0).value() != 35.0) return false;
+    Probe moved(std::move(source));
+    if (&moved.axis(0) != storage || moved.axis(1).value() != 60.0) return false;
+    Probe assigned(10.0, 20.0);
+    assigned = std::move(moved);
+    if (&assigned.axis(0) != storage || assigned.axis(0).value() != 35.0) return false;
+    // 移出对象先重新赋值，再读取；不依赖移后容器是否为空。
+    source = copied;
+    moved = Probe(15.0, -20.0);
+    return &source.axis(0) != &copied.axis(0)
+        && source.axis(0).value() == 35.0 && source.axis(1).value() == 60.0
+        && moved.axis(0).value() == 15.0 && moved.axis(1).value() == -20.0;
+}
+
 int main(int argc, char **argv)
 {
     QCoreApplication app(argc, argv);
@@ -391,5 +418,6 @@ int main(int argc, char **argv)
                 && AngularDistance(restored.azimuth(), elevation > 0 ? 55.0 : 15.0) > 1e-9) return 41;
         } else if (WorldModel::distance(input, restored) > 1e-9) return 42;
     }
+    if (!modelStorageTransfer<WorldModel>() || !modelStorageTransfer<PanTiltModel>()) return 43;
     return 0;
 }

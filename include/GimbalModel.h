@@ -1,6 +1,5 @@
 #pragma once
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <chrono>
 #include <numbers>
@@ -69,8 +68,7 @@ private:
 //
 // 正向 toOrientation 通用且简单，收在基类。**反向（朝向 → 位形）是真逆运动学**，通用解复杂度极高、
 // 可能多解 / 无解（存在性看雅可比的秩、唯一性看冗余自由度），故基类不提供，由每个具体模型自写
-// 简单闭式的静态口 `fromOrientation`：两个正交轴模型都复用 protected intrinsicXYZ（双轴截前两个分量）；
-// 将来非正交轴子类另写 Paden–Kahan。
+// 静态口 `fromOrientation`：WorldModel 定义三轴反解，PanTiltModel 因前两轴相同而复用其结果。
 // **基类不可实例化**（构造 / 析构皆 protected）：一袋任意关节没有已知反解，不算一台模型。
 //
 // 私有继承 vector 仅用于关节存储；容器转换、写入口及比较不向外公开。
@@ -109,101 +107,24 @@ public:
     [[nodiscard]] SO3 toOrientation() const
     {
         constexpr double D2R = std::numbers::pi / 180.0;
-        SO3 R; // 单位
+        SO3 R = SO3::Identity();
         for (const Joint &j : *this)
             R = R * SO3::exp(j * (j.value() * D2R)); // 逐轴轴角指数(各保证正交)再复合
         return R;
     }
-
-    // ── 反解（朝向 → 一台摆到那个位形的模型）**不在本类声明**，由各具体模型提供一个静态
-    //    具名口：`static Self fromOrientation(const SO3 &R)`。**按值返回、恒有解**（用户定）：都走 intrinsicXYZ，
-    //    输出落在典范窗（方位整圈、高度 ±90°、翻滚整圈），两极多解收成一个代表（第三轴折进第一轴）；双轴模型
-    //    对翻滚无计可施，目标翻滚直接忽略、截前两个分量。
-    //
-    // **为什么是静态而不是虚**：它要**返自身的具体型**，而协变返回不认值；
-    // 做成虚口就只能返基类指针，调用方再 `static_cast` 下行一次——那次转型恒真却写在每个调用点上，
-    // 还白搭一次堆分配。而调用点（云台族基的 gimbalOf / worldOf）全都静态知道自己要哪型，没有
-    // 一个真走擦除。副作用是好的：本类没有虚函数，位形是被到处按值造的东西，省下的是每个实例
-    // 一个 vptr。
 
 protected:
     explicit GimbalModel(std::vector<Joint> joints) : std::vector<Joint>(std::move(joints)) {}
     // **非虚 + protected**：本类一个虚函数都没有，而位形从不经基类指针删除（它们是被按值造、
     // 按值传的东西）。protected 顺带封死 `delete (GimbalModel *)p`——同 Collector / GMBFamily。
     ~GimbalModel() = default;
-
-    // 极点带宽：|cos θ₂| ≤ kPoleCos 按"光指着极点"收（intrinsicXYZ 用；两模型的反解都建在它上面）。
-    // **带宽取 ±0.1°，不是"正好 90°"**（用户定）：严格的 90° 谁也到不了——浮点会丢精度，设备更有误差。
-    // 落在带内就按极点收，换来的是读数**稳定**：带外 0.05° 处俯仰动一点方位就甩几十度。
-    // 代价明码：带内报出的三角是**代表**而非精确分解，重新合成会与原朝向差一点（量级 ≈ |θ₃|·sin(带宽)；
-    // 指向误差不超过 2·sin(带宽) ≈ 0.2°，且只发生在"光已经指着天顶"的时候）。
-    // **带宽该盖住"水平电机误差投到光束上的那个量"**（实机定标）：铭辰下单天顶时水平差 0.11°，
-    // 光束离云台自身极点 28°，投影后 0.11°·sin(28°) ≈ 0.05° —— 光就停在距天顶 0.05° 处。带宽取 0.05°
-    // 恰好卡在边界上、时灵时不灵，故取 0.1° 留一倍余量。换设备（水平精度不同）就该重算这个数。
-    static constexpr double kPoleCos = 1.7453284e-3; // = sin(0.1°) = cos(89.9°)
-
-    // 三轴正交内旋提取（两模型的 fromOrientation 都用它：WorldModel 三个分量全要，PanTiltModel 截前两个；
-    // 非正交轴子类不用它）：把关节轴补成正交 U∈SO(3)（缺的第 3 列 = 前两轴叉积），E=UᵀRU 还原标准内旋 XYZ，
-    // 返回 {θ₁,θ₂,θ₃}(°)，θ₁ ∈ [0°,360°)、θ₂ ∈ [−90°,90°]、θ₃ ∈ (−180°,180°]——这就是反解的典范窗（进关节后按窗 [−180°,180°) 收，180° 读成 −180°）。
-    // ── 退化（奇异）的完整分类：**奇异 ⟺ 第一根轴与第三根轴共线** ──────────────────
-    // 三轴链 E = R₁(θ₁)·R₂(θ₂)·R₃(θ₃)，中间那根轴把首尾两根拧到共线时，首尾就只剩一个自由度：
-    //   · **Tait–Bryan（三轴互异，本模型 x-y-z）**：θ₂ = ±90° 时首尾共线。+90° 只定 θ₁+θ₃，−90° 只定 θ₃−θ₁。
-    //   · **Euler（首尾同轴，如 z-x-z）**：θ₂ = 0° 或 180° 时首尾共线。0° 定 θ₁+θ₃，180° 定 θ₁−θ₃。
-    //   本仓两个模型都是 Tait–Bryan，故**只有中间轴 ±90° 这一族**；将来真加了 Euler 型子类，
-    //   按同一条规矩办即可：**把第三轴的量折进与它共线的那根（三轴链里就是第一根），第三轴取 0**，
-    //   同向相加、反向相减。（双轴的 PanTiltModel 正解是单射、位形本身从不含糊；它的反解截取本函数的前两个
-    //   分量，两极的折法随之同一套。）
-    //
-    // **两极是多解不是无解**（用户定）：θ₂ = ±90° 时 cos θ₂ = 0，常规两式用到的
-    // E(1,2)/E(2,2)/E(0,1)/E(0,0) 同时趋零，atan2 退化成 atan2(0,0)——数值上是噪声，而数学上是
-    // **一族解**：θ₂ = +90° 只定 θ₁+θ₃，θ₂ = −90° 只定 θ₃−θ₁。既然是多解，就该在算法层收成**一个
-    // 确定的代表**，而不是把烂摊子丢给显示层去判"解不出"：取 **θ₃ = 0，把它折进 θ₁**，
-    // 两支合成一式 θ₁ = atan2(sinθ₂·E(1,0), E(1,1))。
-    // 于是同一个朝向恒得同一组三角，正反解在两极也闭合。
-    // **注意它治的是"正好在极点"**：离极点还有零点零几度时公式并不退化、解是唯一的，但方位角对指向的
-    // 条件数会炸（高度 89.95° 时俯仰动 0.05°、方位甩 44°）。那是这套参数化的固有性质，不是缺陷。
-    [[nodiscard]] std::array<double, 3> intrinsicXYZ(const SO3 &R) const
-    {
-        constexpr double R2D = 180.0 / std::numbers::pi;
-        // 极点带宽 kPoleCos（基类 protected 常量，选值理由见它的声明处）。
-        const LinAlg::Mat3 E = jointBasis(R);
-        const double e02 = E(0, 2) < -1.0 ? -1.0 : (E(0, 2) > 1.0 ? 1.0 : E(0, 2)); // sin θ₂
-        const double c2 = std::hypot(E(0, 0), E(0, 1));                             // |cos θ₂|
-        if (c2 <= kPoleCos)
-            return {Wrap360(std::atan2(e02 * E(1, 0), E(1, 1)) * R2D), // θ₁（θ₃ 已折进来）
-                    std::asin(e02) * R2D,                                   // θ₂ = ±90°
-                    0.0};                                                   // θ₃ 取 0 作代表
-        return {Wrap360(std::atan2(-E(1, 2), E(2, 2)) * R2D), // θ₁
-                std::asin(e02) * R2D,                              // θ₂
-                std::atan2(-E(0, 1), E(0, 0)) * R2D};              // θ₃
-    }
-
-private:
-    // 关节基下的朝向 E = UᵀRU（U = orthoBasis）：在 E 里第 i 根关节就是第 i 根坐标轴。intrinsicXYZ 建在它上面。
-    [[nodiscard]] LinAlg::Mat3 jointBasis(const SO3 &R) const
-    {
-        const LinAlg::Mat3 U = orthoBasis();
-        return U.transpose() * R * U;
-    }
-
-    // 把关节轴补成正交 3×3：第 3 列缺则用前两轴叉积补(双轴→û₁×û₂)。要求各轴正交、N≥2(任何 pan-tilt 皆是)。
-    [[nodiscard]] LinAlg::Mat3 orthoBasis() const
-    {
-        const LinAlg::Vec3 a0 = (*this)[0];
-        const LinAlg::Vec3 a1 = (*this)[1];
-        const LinAlg::Vec3 a2 = size() > 2 ? LinAlg::Vec3((*this)[2]) : LinAlg::Vec3::cross(a0, a1);
-        return {a0.x(), a1.x(), a2.x(),
-                a0.y(), a1.y(), a2.y(),
-                a0.z(), a1.z(), a2.z()};
-    }
-
 };
 
 // ============================================================
 // WorldModel — 世界系 ENU，本质是一台「三正交轴、内旋」的虚拟云台
 //
 // 关键洞见：世界系不是独立概念，它就是个 GimbalModel——az/el/roll 即这台三轴虚拟云台的作动量。
-// 三轴取 û₁=-ẑ(方位,真北顺时针)、û₂=x̂(高度,抬头为正)、û₃=û₁×û₂=-ŷ(翻滚)，正是 orthoBasis 补出的正交基。
+// 三轴取 û₁=-ẑ(方位,真北顺时针)、û₂=x̂(高度,抬头为正)、û₃=û₁×û₂=-ŷ(翻滚)，共同构成 orthoBasis 的正交基。
 // 反解：三正交轴直接 XYZ 提取。
 //
 // **一个实例就是一个世界朝向**：安装标定是一个，本次目标是另一个，两者同类不同值。
@@ -229,11 +150,49 @@ public:
     [[nodiscard]] double elevation() const { return axis(1).value(); }
     [[nodiscard]] double roll() const { return axis(2).value(); }
 
-    // 朝向 → 世界三角，恒有解、落在典范窗（三轴双解靠高度 ±90° 那一刀收成唯一，两极多解折成一个代表）。
+    // E = UᵀRU 转到本模型关节基，按标准内旋 XYZ 提取三个角（度）。
+    // 方位归 [0, 360)，高度取 [-90, 90]，翻滚由构造函数归 [-180, 180)。
+    // 极点带内第三角取零，其影响折入第一角；带内代表解不承诺精确还原原朝向。
     [[nodiscard]] static WorldModel fromOrientation(const SO3 &R)
     {
-        const auto e = WorldModel().intrinsicXYZ(R);
-        return {e[0], e[1], e[2]};
+        constexpr double R2D = 180.0 / std::numbers::pi;
+        // 极点带宽与代表解沿用本模型约定。
+        const LinAlg::Mat3 E = WorldModel().jointBasis(R);
+        const double e02 = E(0, 2) < -1.0 ? -1.0 : (E(0, 2) > 1.0 ? 1.0 : E(0, 2)); // sin θ₂
+        const double c2 = std::hypot(E(0, 0), E(0, 1));                             // |cos θ₂|
+        if (c2 <= kPoleCos)
+            return {Wrap360(std::atan2(e02 * E(1, 0), E(1, 1)) * R2D), // θ₁（θ₃ 已折进来）
+                    std::asin(e02) * R2D,                                   // θ₂ 保留原提取值
+                    0.0};                                                   // θ₃ 取 0 作代表
+        return {Wrap360(std::atan2(-E(1, 2), E(2, 2)) * R2D), // θ₁
+                std::asin(e02) * R2D,                              // θ₂
+                std::atan2(-E(0, 1), E(0, 0)) * R2D};              // θ₃
+    }
+
+private:
+    // 极点带宽：|cos θ₂| ≤ kPoleCos 按"光指着极点"收（本模型反解使用，双轴模型复用结果）。
+    // **带宽取 ±0.1°，不是"正好 90°"**（用户定）：严格的 90° 谁也到不了——浮点会丢精度，设备更有误差。
+    // 落在带内就按极点收，换来的是读数**稳定**：带外 0.05° 处俯仰动一点方位就甩几十度。
+    // 代价明码：带内报出的三角是**代表**而非精确分解，重新合成会与原朝向差一点（量级 ≈ |θ₃|·sin(带宽)；
+    // 指向误差不超过 2·sin(带宽) ≈ 0.2°，且只发生在"光已经指着天顶"的时候）。
+    // **带宽该盖住"水平电机误差投到光束上的那个量"**（实机定标）：铭辰下单天顶时水平差 0.11°，
+    // 光束离云台自身极点 28°，投影后 0.11°·sin(28°) ≈ 0.05° —— 光就停在距天顶 0.05° 处。带宽取 0.05°
+    // 恰好卡在边界上、时灵时不灵，故取 0.1° 留一倍余量。换设备（水平精度不同）就该重算这个数。
+    static constexpr double kPoleCos = 1.7453284e-3; // = sin(0.1°) = cos(89.9°)
+
+    // 本模型固定关节基下的朝向；不向任意关节链提供这套反解假设。
+    [[nodiscard]] LinAlg::Mat3 jointBasis(const SO3 &R) const
+    {
+        const LinAlg::Mat3 U = orthoBasis();
+        return U.transpose() * R * U;
+    }
+
+    [[nodiscard]] LinAlg::Mat3 orthoBasis() const
+    {
+        const LinAlg::Vec3 a0 = axis(0), a1 = axis(1), a2 = axis(2);
+        return {a0.x(), a1.x(), a2.x(),
+                a0.y(), a1.y(), a2.y(),
+                a0.z(), a1.z(), a2.z()};
     }
 };
 
@@ -258,7 +217,7 @@ public:
 // `McztVocab::*2Code` 里的钳位。
 //
 // **反解 `fromOrientation`：朝向 → 位形**：目标的翻滚直接忽略（用户定：双轴对翻滚无计可施，需求只要指向），
-// 取 intrinsicXYZ 的前两个分量——水平 [0°,360°)、俯仰 [−90°,90°]，两极折进水平角，与 WorldModel 同一套。
+// 前两轴与 WorldModel 一致，复用其反解的前两个分量——水平 [0°,360°)、俯仰 [−90°,90°]，两极折进水平角，与 WorldModel 同一套。
 // ============================================================
 class PanTiltModel : public GimbalModel
 {
@@ -275,11 +234,11 @@ public:
     [[nodiscard]] double pan() const { return axis(0).value(); }
     [[nodiscard]] double tilt() const { return axis(1).value(); }
 
-    // 朝向 → 位形：目标翻滚忽略，取 intrinsicXYZ 的前两个分量（见类注）；设备行程由官邸造斗时查。
+    // 朝向 → 位形：目标翻滚忽略，取 WorldModel 反解的前两个分量（见类注）；设备行程由官邸造斗时查。
     [[nodiscard]] static PanTiltModel fromOrientation(const SO3 &R)
     {
-        const auto e = PanTiltModel().intrinsicXYZ(R);
-        return {e[0], e[1]};
+        const WorldModel world = WorldModel::fromOrientation(R);
+        return {world.azimuth(), world.elevation()};
     }
 };
 

@@ -19,6 +19,8 @@ class SO3 : public LinAlg::Mat3
 public:
     constexpr SO3() noexcept : LinAlg::Mat3(LinAlg::Mat3::Identity()) {} // 单位朝向
 
+    [[nodiscard]] static constexpr SO3 Identity() noexcept { return {}; }
+
     // 对近似矩阵执行原投影迭代后包装；调用方负责确认结果可作为旋转使用。
     [[nodiscard]] static SO3 fromApprox(const LinAlg::Mat3 &m) noexcept { return SO3(nearestRotation(m)); }
 

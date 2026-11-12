@@ -16,14 +16,16 @@
 #include "GimbalModel.h"
 #include "SiteCalibration.h"
 static_assert([] {
-    constexpr SO3 identity;
+    constexpr SO3 identity = SO3::Identity();
     constexpr auto inverse = identity.inverseRotation();
     constexpr auto product = identity * inverse;
     for (int r = 0; r < 3; ++r)
         for (int c = 0; c < 3; ++c)
             if (product(r, c) != (r == c ? 1.0 : 0.0)) return false;
-    return noexcept(SO3{}) && noexcept(identity.inverseRotation()) && noexcept(identity * inverse);
+    return noexcept(SO3{}) && noexcept(SO3::Identity())
+        && noexcept(identity.inverseRotation()) && noexcept(identity * inverse);
 }());
+static_assert(std::is_same_v<decltype(SO3::Identity()), SO3>);
 static_assert(std::is_base_of_v<LinAlg::Mat3, SO3>);
 static_assert(std::is_convertible_v<SO3*, LinAlg::Mat3*>);
 static_assert(std::is_convertible_v<const SO3&, const LinAlg::Mat3&>);
@@ -335,5 +337,20 @@ int main(int argc, char **argv)
         || WorldModel::distance(world, restoredWorld) > 1e-9
         || PanTiltModel::distance(assignedPose, restoredPose) > 1e-9
         || PanTiltModel::distance(assignedPose, PanTiltModel(1.0, -20.0)) != 2.0) return 38;
+    // 三轴反解归 WorldModel；普通姿态、极点及阈值两侧仍保持原代表解。
+    for (const double elevation : {-90.0, -89.95, -89.85, 0.0, 89.85, 89.95, 90.0}) {
+        const WorldModel input(35.0, elevation, 20.0);
+        const SO3 orientation = input.toOrientation();
+        const WorldModel restored = WorldModel::fromOrientation(orientation);
+        const PanTiltModel projected = PanTiltModel::fromOrientation(orientation);
+        if (AngularDistance(restored.elevation(), elevation) > 1e-6
+            || projected.pan() != restored.azimuth()
+            || projected.tilt() != restored.elevation()) return 39;
+        if (std::abs(elevation) >= 89.95) {
+            if (restored.roll() != 0.0) return 40;
+            if (std::abs(elevation) == 90.0
+                && AngularDistance(restored.azimuth(), elevation > 0 ? 55.0 : 15.0) > 1e-9) return 41;
+        } else if (WorldModel::distance(input, restored) > 1e-9) return 42;
+    }
     return 0;
 }

@@ -1,5 +1,7 @@
 # Algorithm
 
+2026-11-12：SO3::logRotation 用 std::clamp 将余弦值限定在 [-1, 1]，cosA 改为 const，并直接包含 <algorithm>；钳制和旋转计算行为不变。MSVC Release 增量构建、公开头编译及 CTest 2/2 通过。
+
 2026-11-12 用户定：Mat3 增加 constexpr/noexcept 的加减运算；nearestRotation 改用矩阵表达式，仍按元素绝对差之和判断收敛，保留 32 次上限、1e-12 收敛阈值及求逆失败时返回当前矩阵的行为。Vec3 除标量返回 optional<Vec3>，|除数| < 1e-12 返回 nullopt（正负边界均可除），沿用有限数输入契约，不增加 NaN/Inf 检查。expmap、logRotation 归一化和标定余因子归一化改用除法；标定补秩在尺度小于该阈值时跳过，取代原先仅排除零尺度的判据。不新增辅助接口。
 
 本轮验证：MSVC Release /W4 /WX 增量构建、公开头编译与 CTest 2/2 通过。覆盖加减及除法常量求值、noexcept、正负近零边界、旋转对数回代，以及新旧迭代在奇异、非奇异和迭代上限场景的逐项一致性。

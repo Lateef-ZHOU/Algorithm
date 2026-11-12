@@ -1,4 +1,5 @@
 #pragma once
+#include <algorithm>
 #include <cmath>
 
 #include "Matrix.h" // LinAlg::Vec3 / Mat3 + 线性代数底座
@@ -89,8 +90,7 @@ public:
     // 旋转对数（SO(3) → so(3)）：axis·angle 向量（弧度）。角 0 → 零向量；角 = π 时退化为零向量（轴向与模长一起丢），近 π 轴向不可靠。
     [[nodiscard]] static LinAlg::Vec3 logRotation(const LinAlg::Mat3 &R)
     {
-        double cosA = (R(0, 0) + R(1, 1) + R(2, 2) - 1.0) * 0.5;
-        cosA = cosA < -1.0 ? -1.0 : (cosA > 1.0 ? 1.0 : cosA);
+        const double cosA = std::clamp((R(0, 0) + R(1, 1) + R(2, 2) - 1.0) * 0.5, -1.0, 1.0);
         const double angle = std::acos(cosA);
         const LinAlg::Vec3 w{R(2, 1) - R(1, 2), R(0, 2) - R(2, 0), R(1, 0) - R(0, 1)};
         const auto axis = w / w.norm();

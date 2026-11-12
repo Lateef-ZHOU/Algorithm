@@ -1,5 +1,9 @@
 # Algorithm
 
+2026-11-12 用户定：`GaussFit(const std::span<const double>&, int maxIter = 50, double tol = 1e-6)` 及内部算法步骤统一借用只读连续视图，长度由视图提供，不再接受裸指针加长度。支持 vector、array 和谱行子视图，构造期同步完成拟合，只保存结果；调用方须保证输入在调用期间有效。`RadialWind::Calc` 直接传 `spectrum.row(row)`，不复制谱行，不要求长度在编译期确定。GaussFit 头文件只依赖标准库，拟合公式、迭代与初值规则保持。
+
+本轮验证：Windows / MSVC / Qt 6.11.2，`build-1110` Release /W4 /WX、公开头独立编译与 CTest 2/2 通过；独立 GaussFit 测试不链接 Qt/OpenMP，覆盖 array、vector、子视图、临时容器、空输入及短谱。主程序 `build/virtual-lifecycle` 使用本地 Algorithm 源码，增量构建及仿真/采集/取消链测试 8/8 通过。未更新主程序远端固定依赖，未推送。
+
 2026-11-10 用户定（二维线性数组）：新增 `LinearArray2D<T>`（继承 std::vector<T> 的行主序长扁平数组，带 rows/columns 与行、列两条轴的起点和步长；`rowPosition`、`columnPosition`、`row`、`sameAxes`、`axes`、`complete`、`hasValidAxes`）。`RadialWind::Calc(spectrum, metersPerSecondPerMHz, zeroWindMHz)` 直接收二维功率谱（列轴为频率 MHz），返回轴取行轴（斜距）的 `LinearArray` 风速与 CNR；带内判据为 `RadialWind::inBand`。
 
 2026-11-10 用户定（波长与抽稀）：新增 `RadialWind::metersPerSecondPerMHz(λ) = λ/2 × 10⁶`（相干多普勒 v = λ·f_D/2，1550 nm → 0.775 m/s/MHz）。

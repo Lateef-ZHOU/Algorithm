@@ -49,14 +49,12 @@ Calc(const LinearArray2D<double> &spectrum, const double metersPerSecondPerMHz, 
     const double intercept = (spectrum.columnStart - zeroWindMHz) * metersPerSecondPerMHz;
     Result result{LinearArray<double>(spectrum.rowStart, spectrum.rowStep, std::vector<double>(rows)),
                   LinearArray<double>(spectrum.rowStart, spectrum.rowStep, std::vector<double>(rows))};
-    const double *const buf = spectrum.data();
     double *const wsOut = result.ws.data(); // 循环前取写指针，omp 体内只按下标写
     double *const cnrOut = result.cnr.data();
 #pragma omp parallel for
     for (int row = 0; row < rows; ++row)
     {
-        const double *rowBuf = buf + row * cols;
-        const GaussFit::Params p = GaussFit(rowBuf, cols).params; // 构造即拟合，取参数
+        const GaussFit::Params p = GaussFit(spectrum.row(row)).params; // 借用谱行，不复制数据
         const double signal = std::sqrt(2.0 * std::numbers::pi) * std::abs(p.A * p.w);
         const double noise = std::abs(p.d) * cols;
         wsOut[row] = p.x0 * slope + intercept;

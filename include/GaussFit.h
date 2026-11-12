@@ -1,7 +1,8 @@
 #pragma once
 #include <cmath>
+#include <cstddef>
+#include <span>
 #include <utility>
-#include <QtGlobal>
 
 // ============================================================
 // GaussFit — 单峰高斯拟合（谱线 → 峰位/峰宽/幅值/基底）
@@ -11,7 +12,7 @@
 // 读拟合结果"这一条机制化用途，不暴露任何中间步骤。
 //
 // 结果（params）作 **公开 const 数据成员**铺开，构造期定死、不可变：
-//   GaussFit fit(rowBuf, cols);
+//   GaussFit fit(spectrum.row(row));
 //   fit.params.x0 ...
 // 实现：公开 ctor 在初始化列表里调静态 fit() 直接初始化 const 成员（const 成员只能初始化列表
 // 赋值，静态函数入列表合法）。由 RadialWind::Calc 逐行（每个距离门一条谱）调用。
@@ -29,10 +30,9 @@ public:
         double d = 0.0;  ///< 基底
     };
 
-    // 构造即拟合（n<4 → 仅以初值落定）。
-    // 构造即拟合：静态 fit 的产物直接初始化 const 成员。
-    explicit GaussFit(const double *y, int n, int maxIter = 50, double tol = 1e-6)
-        : params(fit(y, n, maxIter, tol))
+    // 只在构造期间借用连续谱线，不保存视图；少于 4 点时仅以初值落定。
+    explicit GaussFit(const std::span<const double> &y, int maxIter = 50, double tol = 1e-6)
+        : params(fit(y, maxIter, tol))
     {
     }
 
@@ -46,27 +46,27 @@ private:
         return A * std::exp(-0.5 * dx * dx) + d;
     }
     // 残差平方和（SSE）：模型 gauss(i; p) 与样本 y 的逐点差平方累加，拟合优度度量。
-    [[nodiscard]] static double sumSquaredError(const double *y, int n, const Params &p)
+    [[nodiscard]] static double sumSquaredError(const std::span<const double> &y, const Params &p)
     {
         double sse = 0.0;
-        for (int i = 0; i < n; ++i)
+        for (std::size_t i = 0; i < y.size(); ++i)
         {
-            const double r = y[i] - gauss(i, p.A, p.x0, p.w, p.d);
+            const double r = y[i] - gauss(static_cast<double>(i), p.A, p.x0, p.w, p.d);
             sse += r * r;
         }
         return sse;
     }
     // 初值估计：基底取两端均值，峰位/幅值取最大点，宽由半高全宽 / 2.3548 估。
-    [[nodiscard]] static Params estimateInitial(const double *y, int n)
+    [[nodiscard]] static Params estimateInitial(const std::span<const double> &y)
     {
         Params p;
-        if (n <= 0) return p;
+        if (y.empty()) return p;
 
-        p.d = (y[0] + y[n - 1]) * 0.5;
+        p.d = (y.front() + y.back()) * 0.5;
 
-        int iMax = 0;
+        std::size_t iMax = 0;
         double yMax = y[0];
-        for (int i = 1; i < n; ++i)
+        for (std::size_t i = 1; i < y.size(); ++i)
         {
             if (y[i] > yMax)
             {
@@ -78,10 +78,10 @@ private:
         p.x0 = static_cast<double>(iMax);
 
         const double halfMax = p.d + p.A * 0.5;
-        int left = iMax, right = iMax;
+        std::size_t left = iMax, right = iMax;
         while (left > 0 && y[left] > halfMax) --left;
-        while (right < n - 1 && y[right] > halfMax) ++right;
-        const double fwhm = right - left;
+        while (right < y.size() - 1 && y[right] > halfMax) ++right;
+        const double fwhm = static_cast<double>(right - left);
         p.w = fwhm > 0.0 ? fwhm / 2.3548 : 1.0;
 
         if (p.A <= 0.0) p.A = 1.0;
@@ -90,27 +90,27 @@ private:
         return p;
     }
     // 拟合主体（Levenberg-Marquardt）：estimateInitial → 迭代，返回参数。
-    // n<4（参数个数）→ 仅以初值落定。
-    [[nodiscard]] static Params fit(const double *y, int n, int maxIter, double tol)
+    // 少于 4 点（参数个数）→ 仅以初值落定。
+    [[nodiscard]] static Params fit(const std::span<const double> &y, int maxIter, double tol)
     {
         constexpr int NP = 4;
 
-        Params p0 = estimateInitial(y, n);
-        if (n < NP) return p0;
+        Params p0 = estimateInitial(y);
+        if (y.size() < NP) return p0;
 
         double A = p0.A, x0 = p0.x0, w = p0.w, d = p0.d;
 
         double lambda = 1e-3;
-        double sse = sumSquaredError(y, n, {A, x0, w, d});
+        double sse = sumSquaredError(y, {A, x0, w, d});
 
         for (int iter = 0; iter < maxIter; ++iter)
         {
             double JtJ[NP][NP] = {};
             double Jtr[NP] = {};
 
-            for (int i = 0; i < n; ++i)
+            for (std::size_t i = 0; i < y.size(); ++i)
             {
-                const double xi = i;
+                const double xi = static_cast<double>(i);
                 const double dx = (xi - x0) / w;
                 const double expv = std::exp(-0.5 * dx * dx);
                 const double ri = y[i] - (A * expv + d);
@@ -190,7 +190,7 @@ private:
 
             if (w_new <= 0.0) w_new = std::abs(w_new) + 1e-6;
 
-            if (const double sse_new = sumSquaredError(y, n, {A_new, x0_new, w_new, d_new}); sse_new < sse)
+            if (const double sse_new = sumSquaredError(y, {A_new, x0_new, w_new, d_new}); sse_new < sse)
             {
                 A = A_new;
                 x0 = x0_new;

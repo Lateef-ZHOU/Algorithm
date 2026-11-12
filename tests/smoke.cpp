@@ -8,6 +8,13 @@
 #include "RadialWind.h"
 #include "WindProfile.h"
 #include "LidarForward.h"
+// 私有数组存储不能被外部转换或直接访问；Joint 仍只继承向量接口。
+static_assert(std::is_base_of_v<std::array<double, 3>, LinAlg::Vec3>);
+static_assert(!std::is_convertible_v<LinAlg::Vec3 *, std::array<double, 3> *>);
+template<class T>
+concept PublicArrayAccess = requires(T &v) { v[0]; v.data(); v.fill(0.0); };
+static_assert(!PublicArrayAccess<LinAlg::Vec3>);
+static_assert(!PublicArrayAccess<Joint>);
 using RxTime = std::chrono::system_clock::time_point;
 int main(int argc, char **argv)
 {
@@ -63,5 +70,28 @@ int main(int argc, char **argv)
     const auto outOfBand = RadialWind::Calc(spectrum, 0.775, 80.0);
     if (std::abs(outOfBand.ws[0] - (18.0 - 80.0) * 0.775) > 0.01 || outOfBand.cnr[0] != calm.cnr[0]) return 13;
     if (!RadialWind::Calc(LinearArray2D<double>(2, 9, 0, 15, 10, 2, {1, 2}), 0.775, 18).ws.empty()) return 14;
+    // 默认构造与工厂仍将三个分量归零；有效性不随存储迁移而改变。
+    const auto zero = [](const LinAlg::Vec3 &v) { return v.x() == 0 && v.y() == 0 && v.z() == 0; };
+    const LinAlg::Vec3 defaultVector;
+    const auto zeros = LinAlg::Vec3::Zeros();
+    const auto empty = LinAlg::Vec3::Empty();
+    if (!defaultVector || !zeros || empty || !zero(defaultVector) || !zero(zeros) || !zero(empty)) return 15;
+    const LinAlg::Vec3 a(1, 2, 3), b(4, 5, 6);
+    const auto sum = a + b;
+    const auto scaled = 2.0 * a;
+    const auto cross = LinAlg::Vec3::cross(a, b);
+    if (sum.x() != 5 || sum.y() != 7 || sum.z() != 9
+        || scaled.x() != 2 || scaled.y() != 4 || scaled.z() != 6
+        || cross.x() != -3 || cross.y() != 6 || cross.z() != -3
+        || LinAlg::Vec3::dot(a, b) != 32 || a.norm2() != 14
+        || std::abs(a.norm() - std::sqrt(14.0)) > 1e-12) return 16;
+    if ((a + empty) || (empty + a) || (empty * 2.0) || LinAlg::Vec3::cross(a, empty)
+        || LinAlg::Vec3::cross(empty, a) || !std::isnan(LinAlg::Vec3::dot(a, empty))
+        || !std::isnan(empty.norm())) return 17;
+    auto copied = a;
+    copied = empty;
+    if (copied || !zero(copied)) return 18;
+    copied = a;
+    if (!copied || copied.x() != 1 || copied.y() != 2 || copied.z() != 3) return 19;
     return 0;
 }

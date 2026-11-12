@@ -1,5 +1,9 @@
 # Algorithm
 
+2026-11-12 用户定：`Vec3` 私有继承 `std::array<double, 3>`，删除重复数组成员 `v_`；默认构造、Zeros 和 Empty 仍将三个分量归零。x/y/z、有效性及现有向量运算保持，数组下标和容器接口不对外公开，不新增视图接口；Mat3 不变。
+
+Vec3 本轮验证：Windows / MSVC Release /W4 /WX 与公开头独立编译通过，Algorithm CTest 2/2（包含私有继承编译期约束、零初始化、有效性传播、复制赋值及向量运算）；下游设备/任务测试程序增量构建通过，`device_lifecycle` 1/1 通过。仅本地源码验证，未更新主程序固定依赖，未推送。
+
 2026-11-12 用户定：`GaussFit(const std::span<const double>&, int maxIter = 50, double tol = 1e-6)` 及内部算法步骤统一借用只读连续视图，长度由视图提供，不再接受裸指针加长度。支持 vector、array 和谱行子视图，构造期同步完成拟合，只保存结果；调用方须保证输入在调用期间有效。`RadialWind::Calc` 直接传 `spectrum.row(row)`，不复制谱行，不要求长度在编译期确定。GaussFit 头文件只依赖标准库，拟合公式、迭代与初值规则保持。
 
 本轮验证：Windows / MSVC / Qt 6.11.2，`build-1110` Release /W4 /WX、公开头独立编译与 CTest 2/2 通过；独立 GaussFit 测试不链接 Qt/OpenMP，覆盖 array、vector、子视图、临时容器、空输入及短谱。主程序 `build/virtual-lifecycle` 使用本地 Algorithm 源码，增量构建及仿真/采集/取消链测试 8/8 通过。未更新主程序远端固定依赖，未推送。

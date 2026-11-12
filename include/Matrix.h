@@ -1,4 +1,5 @@
 #pragma once
+#include <array>
 #include <cmath>
 
 // ============================================================
@@ -20,15 +21,16 @@
 // ============================================================
 namespace LinAlg
 {
-    class Vec3
+    // array 仅作为私有存储，外部仍通过分量访问器和向量运算使用 Vec3。
+    class Vec3 : private std::array<double, 3>
     {
     public:
-        Vec3() = default;
-        Vec3(const double x, const double y, const double z) : v_{x, y, z} {}
+        Vec3() : std::array<double, 3>{} {}
+        Vec3(const double x, const double y, const double z) : std::array<double, 3>{x, y, z} {}
 
-        [[nodiscard]] double x() const { return v_[0]; }
-        [[nodiscard]] double y() const { return v_[1]; }
-        [[nodiscard]] double z() const { return v_[2]; }
+        [[nodiscard]] double x() const { return (*this)[0]; }
+        [[nodiscard]] double y() const { return (*this)[1]; }
+        [[nodiscard]] double z() const { return (*this)[2]; }
 
         // 有效性：私有 bool，经 operator bool 暴露（if(v)/if(!v)）。
         [[nodiscard]] explicit operator bool() const { return valid_; }
@@ -39,19 +41,19 @@ namespace LinAlg
         [[nodiscard]] static Vec3 Empty() { return Vec3(true); }
 
         // ---- 代数：能以本类作 lhs 的，一律单参成员（lhs = *this 隐式传入）。任一操作数无效 → 失效
-        // 传播：向量结果返回 Empty()，标量结果（dot）返回 NaN。成员能读同类实例私有，直接碰 b.v_。
+        // 传播：向量结果返回 Empty()，标量结果（dot）返回 NaN；成员直接读取同类实例的私有数组。
         // 加法：风场按高度插值要把两层的风按权相加（LidarForward 那一侧）。
         [[nodiscard]] Vec3 operator+(const Vec3 &b) const
         {
             if (!valid_ || !b.valid_) return Empty();
-            return {v_[0] + b.v_[0], v_[1] + b.v_[1], v_[2] + b.v_[2]};
+            return {(*this)[0] + b[0], (*this)[1] + b[1], (*this)[2] + b[2]};
         }
         // 标量乘严谨写法是 v*s（被缩放对象在左、标量在右）：s*v 的本义是"s 个 v 相加"，标量在左是计数；
         // 缩放向量时数学定义就是 v*s。成员 lhs 必为本类，恰好只表达 v*s——与数学定义同构。
         [[nodiscard]] Vec3 operator*(const double s) const
         {
             if (!valid_) return Empty();
-            return {v_[0] * s, v_[1] * s, v_[2] * s};
+            return {(*this)[0] * s, (*this)[1] * s, (*this)[2] * s};
         }
 
         // dot/cross 都不是运算符（无中缀好处），单参成员会读成"a 点/叉 b"的假不对称——故都做成**静态
@@ -60,12 +62,12 @@ namespace LinAlg
         [[nodiscard]] static double dot(const Vec3 &a, const Vec3 &b)
         {
             if (!a.valid_ || !b.valid_) return NAN;
-            return a.v_[0] * b.v_[0] + a.v_[1] * b.v_[1] + a.v_[2] * b.v_[2];
+            return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
         }
         [[nodiscard]] static Vec3 cross(const Vec3 &a, const Vec3 &b)
         {
             if (!a.valid_ || !b.valid_) return Empty();
-            return {a.v_[1] * b.v_[2] - a.v_[2] * b.v_[1], a.v_[2] * b.v_[0] - a.v_[0] * b.v_[2], a.v_[0] * b.v_[1] - a.v_[1] * b.v_[0]};
+            return {a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]};
         }
         // 模方 = ‖v‖²（v·v）：比大小 / 判退化用它，省一次 sqrt（数学上 ‖a‖<‖b‖ ⇔ ‖a‖²<‖b‖²，sqrt
         // 吃算力，能不开方就不开方）。模长 ‖v‖：真要长度（归一化 / 取夹角弧度）才用，走 norm2 再开方。
@@ -75,9 +77,8 @@ namespace LinAlg
     private:
         // 私有便捷构造：本体恒为零向量，bool 只定有效性（invalid=true → valid_=false）。Zeros()=
         // Vec3(false)、Empty()=Vec3(true) 复用它。私有 + explicit 挡隐式转换。与 Mat3(bool) 同形。
-        explicit Vec3(const bool invalid) : valid_(!invalid) {}
+        explicit Vec3(const bool invalid) : std::array<double, 3>{}, valid_(!invalid) {}
 
-        double v_[3]{};
         bool valid_ = true;
     };
 

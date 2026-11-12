@@ -1,5 +1,11 @@
 # Algorithm
 
+2026-11-13 用户定：SiteCalibration 输入改为 `const std::span<const Sample>&`，直接借用各样本的 measured/gimbal，删除 Rm/Rg 数组副本及本头的 Qt 容器依赖。视图不保活也不留存，调用期间底层存储须有效且不被改写。结果改为 `std::optional<Estimate>`，删除 ok；样本少于三个或地基投影未通过原判据时返回 nullopt，偏差退回单位阵仍返回结果并令 offsetResolved=false。
+
+外积与补秩、投影判据、阈值、残差计算及最终两次 fromApprox 调用保持。注释不再将 offsetResolved 等同于激励充分，也不将低残差单独视为可信证明；纠正补秩说明和当前仅测试调用的现状。
+
+本轮验证：Windows / MSVC Release /W4 /WX 增量构建、公开头独立编译通过，无编译警告；Algorithm 2/2、使用本地 Algorithm 的 TaskCore 模块冒烟与 GMB 收集器测试 2/2 通过。覆盖接口类型、array/vector 借用、多轴求解、单轴单位阵退化、0/1/2 个样本及地基求和退化失败。未推送。
+
 2026-11-13 用户定：GimbalModel 显式默认化复制构造、复制赋值、移动构造和移动赋值，移动操作标记 noexcept，避免 protected 析构声明抑制隐式移动、导致关节数组被复制。复制保持独立存储，移动转交存储；移出对象仅用于析构或重新赋值，恢复前不读取角度、不做正解或距离计算。具体模型整体赋值及禁止经基类引用/指针改写子对象的契约不变。WorldModel 反解以 std::clamp 钳制 sin 值，有限输入契约、公式、阈值和极点代表解保持。
 
 本轮验证：Windows / MSVC Release 增量构建与公开头独立编译通过，无编译警告；Algorithm 2/2、TaskCore 模块冒烟与 GMB 收集器测试 2/2 通过。针对两个具体模型检查 noexcept 移动，并通过关节地址验证移动构造、移动赋值确实转移存储，同时验证复制独立与移出对象重新赋值后恢复；保留普通姿态及极点回归。未推送。

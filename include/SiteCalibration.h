@@ -1,8 +1,9 @@
 #pragma once
 #include <cmath>
+#include <cstddef>
 #include <numbers>
-#include <QList>
-#include <QVector>
+#include <optional>
+#include <span>
 
 #include "SO3.h"
 
@@ -27,14 +28,13 @@
 //      独立方向只有两个。故先把 M 加上自己的余因子阵（按 ‖M‖ 归一）：
 //          cof(Σ b·aᵀ) = Σ_{i<j} (b_i×b_j)·(a_i×a_j)ᵀ          （Cauchy–Binet）
 //      即把每两对观测的**叉积**也当成一对观测补进去——旋转保叉积（b=R·a ⇒ b_i×b_j=R·(a_i×a_j)），
-//      第三个方向就有了。写成带符号的奇异值分解 M=U·diag(d₁,d₂,d₃)·Vᵀ（U、V 取正常旋转，d₃ 可负），
-//      cof(M)=U·diag(d₂d₃,d₁d₃,d₁d₂)·Vᵀ 与 M 同一组 U、V：加上去只是把三个 d 都抬成正的，最近旋转
-//      就是 U·Vᵀ——Wahba 问题在 SO(3) 里的最优解。M 本来满秩且自洽时结果不变；秩 1（转轴全共线）时
+//      自洽的两轴观测由此补出第三个方向；不保证任意含噪矩阵的带符号奇异值都变为正。
+//      M 本来满秩且自洽时结果不变；秩 1（转轴全共线）时
 //      余因子阵为零、补不出来，照旧退化。
 //   ② 回代：R_base = 平均_i( R_meas_i · (R_gimbal_i·R_offset)ᵀ )，求和后投影回 SO(3)。
 //
 // ⚠ **本类不判「激励够不够」**：俯仰只抬几度时第二个方向淹在读数噪声里，R_offset 绕主轴那一圈由
-// 噪声说了算，而残差照样很小。够不够由流程保证（云台族基 GMBFamily::kCalibTiltExcite* 限住激励角）。
+// 噪声说了算，而残差照样很小。激励质量须由调用流程保证；族基的激励角常量本身不构成校验。
 // 量级（合成数据：手机贴歪约 6°，读数噪声方位 0.5°、倾角 0.1°，四点隔点抬俯仰）——地基姿态的误差
 // 均值：抬 40° 约 0.26°、抬 15° 约 0.45°、抬 5° 约 1.2°；只转水平约 5°（即手机绕水平轴贴歪的量）。
 // 方位读数的噪声到 3°（手机罗盘的实际水平）时，抬 40° 四点约 1.3°——瓶颈在罗盘，不在算法。
@@ -44,7 +44,7 @@
 // **measured 必须是全朝向**（方位 / 高度 / 翻滚三个角都要）：算法吃的是相邻两点之间的相对转动，
 // 只有指向的两个角拼不出来。样本按运动顺序传入（相邻相对旋转避免接近 180°，否则旋转向量轴向
 // 不可靠）。成员函数在类内定义（header-only，单文件）。
-// **目前全仓没有调用点**：标定页尚未接线，本类是备好的算法。
+// 当前由算法测试调用，生产标定页尚未接线。
 // ============================================================
 class SiteCalibration
 {
@@ -59,32 +59,25 @@ public:
     {
         SO3 base;   ///< 地基零位姿态 R_base
         SO3 offset; ///< 手机相对云台顶偏差 R_offset；数据仅单轴时退化为单位阵
-        bool offsetResolved = false; ///< true=俯仰激励足够、R_offset 被显式解出；false=退化为 I
-        double residualDeg = 0.0;  ///< 拟合 RMS 残差 (°)，越小越可信
-        bool ok = false;
+        bool offsetResolved = false; ///< true=偏差候选通过现有行列式判据；false=退回 I；不代表激励质量
+        double residualDeg = 0.0;  ///< 按 logRotation 计算的 RMS 残差 (°)，不单独证明标定可信
     };
 
-    // N<3 / 旋转求解退化 → ok=false。
-    [[nodiscard]] static Estimate estimateFromSamples(const QList<Sample> &samples)
+    // 借用样本，不留存视图；调用期间底层存储须有效且不被改写。
+    // N<3 或地基投影行列式 <0.5 时返回 nullopt；偏差退回 I 仍可返回有效结果。
+    [[nodiscard]] static std::optional<Estimate> estimateFromSamples(const std::span<const Sample> &samples)
     {
         using namespace LinAlg;
         Estimate res;
-        const int N = samples.size();
-        if (N < 3) return res;
-
-        QVector<Mat3> Rm(N), Rg(N); // 各点：手机实测旋转 / 云台已知旋转（SO3 切到 Mat3 做线代）
-        for (int i = 0; i < N; ++i)
-        {
-            Rm[i] = samples[i].measured;
-            Rg[i] = samples[i].gimbal;
-        }
+        const std::size_t N = samples.size();
+        if (N < 3) return std::nullopt;
 
         // ① 手眼解 R_offset：相邻对的相对旋转向量 b = R_off·a，累加 Wahba 阵 M = Σ b·aᵀ。
         Mat3 M = Mat3::Zeros();
-        for (int i = 0; i + 1 < N; ++i)
+        for (std::size_t i = 0; i + 1 < N; ++i)
         {
-            const Vec3 a = SO3::logRotation(Rm[i].transpose() * Rm[i + 1]);
-            const Vec3 b = SO3::logRotation(Rg[i].transpose() * Rg[i + 1]);
+            const Vec3 a = SO3::logRotation(samples[i].measured.transpose() * samples[i + 1].measured);
+            const Vec3 b = SO3::logRotation(samples[i].gimbal.transpose() * samples[i + 1].gimbal);
             M = M + Mat3{b.x() * a.x(), b.x() * a.y(), b.x() * a.z(),
                          b.y() * a.x(), b.y() * a.y(), b.y() * a.z(),
                          b.z() * a.x(), b.z() * a.y(), b.z() * a.z()}; // 外积累加
@@ -105,7 +98,7 @@ public:
         }
         Mat3 Roff = Mat3::Identity();
         const Mat3 cand = SO3::nearestRotation(M);
-        if (cand.determinant() > 0.5) // 至少两个不平行的转轴 → 采纳；转轴全共线（秩 1，补不出来）→ 退回 I
+        if (cand.determinant() > 0.5) // 通过既有投影判据则采纳，否则保留 I；不额外判定激励质量
         {
             Roff = cand;
             res.offsetResolved = true;
@@ -113,27 +106,26 @@ public:
 
         // ② 回代旋转平均求 R_base：S = Σ R_meas_i·(R_gimbal_i·R_off)ᵀ，投影回 SO(3)。
         Mat3 S = Mat3::Zeros();
-        for (int i = 0; i < N; ++i)
+        for (std::size_t i = 0; i < N; ++i)
         {
-            const Mat3 Rbi = Rm[i] * (Rg[i] * Roff).transpose();
+            const Mat3 Rbi = samples[i].measured * (samples[i].gimbal * Roff).transpose();
             S = S + Rbi;
         }
         const Mat3 Rbase = SO3::nearestRotation(S);
-        if (Rbase.determinant() < 0.5) return res; // 求和退化（朝向自相矛盾）→ 失败
+        if (Rbase.determinant() < 0.5) return std::nullopt; // 求和退化（朝向自相矛盾）→ 失败
 
         // ③ 残差：predicted = R_base·R_gimbal_i·R_off，与实测的失配旋转取角，RMS。
         double sse = 0.0;
-        for (int i = 0; i < N; ++i)
+        for (std::size_t i = 0; i < N; ++i)
         {
-            const Mat3 err = (Rbase * Rg[i] * Roff).transpose() * Rm[i];
+            const Mat3 err = (Rbase * samples[i].gimbal * Roff).transpose() * samples[i].measured;
             const double ang = SO3::logRotation(err).norm(); // 失配角（弧度）
             sse += ang * ang;
         }
 
         res.base = SO3::fromApprox(Rbase);   // 保留既有第二次投影；第一次迭代可能已达上限。
         res.offset = SO3::fromApprox(Roff);   // 不把重复迭代视为严格幂等操作。
-        res.residualDeg = std::sqrt(sse / N) * (180.0 / std::numbers::pi);
-        res.ok = true;
+        res.residualDeg = std::sqrt(sse / static_cast<double>(N)) * (180.0 / std::numbers::pi);
         return res;
     }
 };

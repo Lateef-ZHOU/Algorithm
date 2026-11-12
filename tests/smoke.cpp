@@ -3,7 +3,9 @@
 #include <cmath>
 #include <memory>
 #include <limits>
+#include <numbers>
 #include <optional>
+#include <span>
 #include <type_traits>
 #include <vector>
 #include <QCoreApplication>
@@ -15,6 +17,8 @@
 #include "SO3.h"
 #include "GimbalModel.h"
 #include "SiteCalibration.h"
+static_assert(std::is_same_v<decltype(&SiteCalibration::estimateFromSamples),
+    std::optional<SiteCalibration::Estimate> (*)(const std::span<const SiteCalibration::Sample>&)>);
 static_assert([] {
     constexpr SO3 identity = SO3::Identity();
     constexpr auto inverse = identity.inverseRotation();
@@ -367,25 +371,46 @@ int main(int argc, char **argv)
     // 多轴样本覆盖标定的外积、补秩及朝向求和；单轴保持原退化行为。
     const auto base = SO3::exp(LinAlg::Vec3(0.1, -0.2, 0.3));
     const auto offset = SO3::exp(LinAlg::Vec3(-0.05, 0.08, 0.02));
-    QList<SiteCalibration::Sample> samples;
-    for (int i = 0; i < 8; ++i) {
-        const auto gimbal = PanTiltModel(i * 40.0, (i % 2) * 40.0).toOrientation();
-        samples.append({gimbal, base * gimbal * offset});
+    std::array<SiteCalibration::Sample, 8> samples;
+    for (std::size_t i = 0; i < samples.size(); ++i) {
+        const auto gimbal = PanTiltModel(static_cast<double>(i) * 40.0, static_cast<double>(i % 2) * 40.0).toOrientation();
+        samples[i] = {gimbal, base * gimbal * offset};
     }
     const auto estimate = SiteCalibration::estimateFromSamples(samples);
-    if (!estimate.ok || !estimate.offsetResolved || estimate.residualDeg > 1e-5) return 32;
+    if (!estimate || !estimate->offsetResolved || estimate->residualDeg > 1e-5) return 32;
     for (int r = 0; r < 3; ++r)
         for (int c = 0; c < 3; ++c)
-            if (std::abs(estimate.base(r, c) - base(r, c)) > 1e-9
-                || std::abs(estimate.offset(r, c) - offset(r, c)) > 1e-9) return 33;
-    samples.clear();
-    for (int i = 0; i < 4; ++i) {
-        const auto gimbal = PanTiltModel(i * 30.0, 0.0).toOrientation();
-        samples.append({gimbal, base * gimbal});
+            if (std::abs(estimate->base(r, c) - base(r, c)) > 1e-9
+                || std::abs(estimate->offset(r, c) - offset(r, c)) > 1e-9) return 33;
+    std::array<SiteCalibration::Sample, 4> singleAxisSamples;
+    for (std::size_t i = 0; i < singleAxisSamples.size(); ++i) {
+        const auto gimbal = PanTiltModel(static_cast<double>(i) * 30.0, 0.0).toOrientation();
+        singleAxisSamples[i] = {gimbal, base * gimbal};
     }
-    const auto singleAxis = SiteCalibration::estimateFromSamples(samples);
-    if (!singleAxis.ok || singleAxis.offsetResolved || singleAxis.residualDeg > 1e-5) return 34;
-    if (SiteCalibration::estimateFromSamples({}).ok) return 35;
+    const auto singleAxis = SiteCalibration::estimateFromSamples(singleAxisSamples);
+    if (!singleAxis || singleAxis->offsetResolved || singleAxis->residualDeg > 1e-5) return 34;
+    for (std::size_t count = 0; count < 3; ++count)
+        if (SiteCalibration::estimateFromSamples(std::span<const SiteCalibration::Sample>(samples).first(count))) return 35;
+    // 动态容器同样可借用；输入不被改写，结果与固定数组一致。
+    const std::vector<SiteCalibration::Sample> dynamicSamples(samples.begin(), samples.end());
+    const auto dynamicEstimate = SiteCalibration::estimateFromSamples(dynamicSamples);
+    if (!dynamicEstimate || dynamicEstimate->offsetResolved != estimate->offsetResolved
+        || dynamicEstimate->residualDeg != estimate->residualDeg) return 44;
+    for (int r = 0; r < 3; ++r)
+        for (int c = 0; c < 3; ++c) {
+            if (dynamicEstimate->base(r, c) != estimate->base(r, c)
+                || dynamicEstimate->offset(r, c) != estimate->offset(r, c)
+                || singleAxis->offset(r, c) != (r == c ? 1.0 : 0.0)) return 45;
+            for (std::size_t i = 0; i < samples.size(); ++i)
+                if (samples[i].gimbal(r, c) != dynamicSamples[i].gimbal(r, c)
+                    || samples[i].measured(r, c) != dynamicSamples[i].measured(r, c)) return 46;
+        }
+    // 相邻转动为 120°，地基求和退化；失败只交 nullopt，不暴露部分结果。
+    const std::array<SiteCalibration::Sample, 3> contradictory{{
+        {SO3::Identity(), SO3::Identity()},
+        {SO3::Identity(), SO3::exp({0, 0, 2.0 * std::numbers::pi / 3.0})},
+        {SO3::Identity(), SO3::exp({0, 0, 4.0 * std::numbers::pi / 3.0})}}};
+    if (SiteCalibration::estimateFromSamples(contradictory)) return 47;
     // 角度回绕归装配模型；保留负角、整圈与带偏置关节窗的行为。
     if (Wrap360(-30.0) != 330.0 || Wrap360(390.0) != 30.0
         || Wrap360(360.0) != 0.0 || Wrap360(-360.0) != 0.0

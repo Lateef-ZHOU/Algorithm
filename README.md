@@ -1,5 +1,9 @@
 # Algorithm
 
+2026-11-12 用户定：Mat3 私有继承 `std::array<double, 9>`，删除二维数组成员，`operator()(r,c)` 按行优先索引访问。默认/零矩阵、单位/无效矩阵及运算的有效性传播保持。Vec3 删除自由函数 `double * Vec3`，所有调用统一为类内成员 `Vec3 * double`；不使用 friend，不新增视图接口。
+
+Mat3 本轮验证：MSVC Release /W4 /WX、公开头独立编译、Algorithm CTest 2/2 通过；覆盖非对称矩阵乘法、转置、求逆、行列式、读写索引、默认/单位/零矩阵和无效传播。使用本地 Algorithm 的下游设备/任务测试程序增量构建及 `device_lifecycle` 1/1 通过；主程序固定依赖未改，未推送。
+
 2026-11-12 用户定：`Vec3` 私有继承 `std::array<double, 3>`，删除重复数组成员 `v_`；默认构造、Zeros 和 Empty 仍将三个分量归零。x/y/z、有效性及现有向量运算保持，数组下标和容器接口不对外公开，不新增视图接口；Mat3 不变。
 
 Vec3 本轮验证：Windows / MSVC Release /W4 /WX 与公开头独立编译通过，Algorithm CTest 2/2（包含私有继承编译期约束、零初始化、有效性传播、复制赋值及向量运算）；下游设备/任务测试程序增量构建通过，`device_lifecycle` 1/1 通过。仅本地源码验证，未更新主程序固定依赖，未推送。

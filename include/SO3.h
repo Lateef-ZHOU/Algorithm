@@ -58,7 +58,7 @@ public:
     {
         const double th = rotvec.norm();
         if (th < 1e-12) return LinAlg::Mat3::Identity();
-        const LinAlg::Vec3 u = (1.0 / th) * rotvec;
+        const LinAlg::Vec3 u = rotvec * (1.0 / th);
         const double c = std::cos(th), s = std::sin(th), k = 1.0 - c;
         const double x = u.x(), y = u.y(), z = u.z();
         return {c + k * x * x, k * x * y - s * z, k * x * z + s * y,
@@ -99,7 +99,7 @@ public:
         const double s = w.norm();
         if (s < 1e-12)
             return LinAlg::Vec3::Zeros(); // 近单位 → 零旋转
-        return (angle / s) * w;           // = angle · 单位轴
+        return w * (angle / s);           // = angle · 单位轴
     }     // 旋转对数（SO(3)→so(3)，弧度）
 
 private:

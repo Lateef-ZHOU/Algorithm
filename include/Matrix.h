@@ -16,8 +16,7 @@
 // double 的 NaN 位、对 /fp:fast 免疫。一步构建结果靠 9 参（Mat3）/ 3 参（Vec3）构造函数——
 // `return {e0, …}` 仍是列表初始化命中该构造函数，写起来如数学原样：R = A * B * C。
 // 「左操作数即本类型」的运算做成成员（A*B、a+b、v*s、A.transpose()/inverse()/determinant()）；
-// 对称的 dot / cross 做成**静态双参**（挂单参成员会制造"谁点谁"的假不对称）；s*v 是唯一的
-// 自由函数（左操作数是 double，当不了成员）。
+// dot / cross 使用静态双参；标量乘统一使用类内的 v*s 成员运算符。
 // ============================================================
 namespace LinAlg
 {
@@ -48,8 +47,7 @@ namespace LinAlg
             if (!valid_ || !b.valid_) return Empty();
             return {(*this)[0] + b[0], (*this)[1] + b[1], (*this)[2] + b[2]};
         }
-        // 标量乘严谨写法是 v*s（被缩放对象在左、标量在右）：s*v 的本义是"s 个 v 相加"，标量在左是计数；
-        // 缩放向量时数学定义就是 v*s。成员 lhs 必为本类，恰好只表达 v*s——与数学定义同构。
+        // 标量乘统一使用 v*s，由成员运算符实现。
         [[nodiscard]] Vec3 operator*(const double s) const
         {
             if (!valid_) return Empty();
@@ -82,39 +80,35 @@ namespace LinAlg
         bool valid_ = true;
     };
 
-    // s*v：唯一当不了成员的（lhs 是 double），双参自由函数转发到严谨的 v*s。交换律的"坏习惯"在此兜底，
-    // 让调用方写 s*v 也能用，但实现仍归结到 v*s 那一份（只 forward，不碰私有，故非 friend、非成员）。
-    [[nodiscard]] inline Vec3 operator*(const double s, const Vec3 &v) { return v * s; }
-
-    class Mat3
+    class Mat3 : private std::array<double, 9>
     {
     public:
-        Mat3() = default;
+        Mat3() : std::array<double, 9>{} {}
         // 行优先 9 元素构造：让上层把矩阵式一步写出，如 transpose()/inverse() 及 expmap 的 return。
         Mat3(const double a00, const double a01, const double a02,
              const double a10, const double a11, const double a12,
              const double a20, const double a21, const double a22)
-            : m_{{a00, a01, a02}, {a10, a11, a12}, {a20, a21, a22}} {}
+            : std::array<double, 9>{a00, a01, a02, a10, a11, a12, a20, a21, a22} {}
 
         // 元素访问器：const 读 / 非 const 读写（支持 M(r,c) += …）。原始访问器，不查 valid_
         // （非 const 版须返回真实左值，无从返回 Empty）；有效性在运算层 / 经 operator bool 判。
-        [[nodiscard]] double operator()(const int r, const int c) const { return m_[r][c]; }
-        [[nodiscard]] double &operator()(const int r, const int c) { return m_[r][c]; }
+        [[nodiscard]] double operator()(const int r, const int c) const { return (*this)[r * 3 + c]; }
+        [[nodiscard]] double &operator()(const int r, const int c) { return (*this)[r * 3 + c]; }
 
         // ---- 左操作数即 Mat3 的运算：成员（任一操作数无效 → 失效传播，返回 Empty）----
         [[nodiscard]] Mat3 operator*(const Mat3 &B) const
         {
             if (!valid_ || !B.valid_)
                 return Empty();
-            return {m_[0][0] * B.m_[0][0] + m_[0][1] * B.m_[1][0] + m_[0][2] * B.m_[2][0],
-                    m_[0][0] * B.m_[0][1] + m_[0][1] * B.m_[1][1] + m_[0][2] * B.m_[2][1],
-                    m_[0][0] * B.m_[0][2] + m_[0][1] * B.m_[1][2] + m_[0][2] * B.m_[2][2],
-                    m_[1][0] * B.m_[0][0] + m_[1][1] * B.m_[1][0] + m_[1][2] * B.m_[2][0],
-                    m_[1][0] * B.m_[0][1] + m_[1][1] * B.m_[1][1] + m_[1][2] * B.m_[2][1],
-                    m_[1][0] * B.m_[0][2] + m_[1][1] * B.m_[1][2] + m_[1][2] * B.m_[2][2],
-                    m_[2][0] * B.m_[0][0] + m_[2][1] * B.m_[1][0] + m_[2][2] * B.m_[2][0],
-                    m_[2][0] * B.m_[0][1] + m_[2][1] * B.m_[1][1] + m_[2][2] * B.m_[2][1],
-                    m_[2][0] * B.m_[0][2] + m_[2][1] * B.m_[1][2] + m_[2][2] * B.m_[2][2]};
+            return {(*this)(0, 0) * B(0, 0) + (*this)(0, 1) * B(1, 0) + (*this)(0, 2) * B(2, 0),
+                    (*this)(0, 0) * B(0, 1) + (*this)(0, 1) * B(1, 1) + (*this)(0, 2) * B(2, 1),
+                    (*this)(0, 0) * B(0, 2) + (*this)(0, 1) * B(1, 2) + (*this)(0, 2) * B(2, 2),
+                    (*this)(1, 0) * B(0, 0) + (*this)(1, 1) * B(1, 0) + (*this)(1, 2) * B(2, 0),
+                    (*this)(1, 0) * B(0, 1) + (*this)(1, 1) * B(1, 1) + (*this)(1, 2) * B(2, 1),
+                    (*this)(1, 0) * B(0, 2) + (*this)(1, 1) * B(1, 2) + (*this)(1, 2) * B(2, 2),
+                    (*this)(2, 0) * B(0, 0) + (*this)(2, 1) * B(1, 0) + (*this)(2, 2) * B(2, 0),
+                    (*this)(2, 0) * B(0, 1) + (*this)(2, 1) * B(1, 1) + (*this)(2, 2) * B(2, 1),
+                    (*this)(2, 0) * B(0, 2) + (*this)(2, 1) * B(1, 2) + (*this)(2, 2) * B(2, 2)};
         }
 
         // 转置（正交阵的转置即逆）。
@@ -122,9 +116,9 @@ namespace LinAlg
         {
             if (!valid_)
                 return Empty();
-            return {m_[0][0], m_[1][0], m_[2][0],
-                    m_[0][1], m_[1][1], m_[2][1],
-                    m_[0][2], m_[1][2], m_[2][2]};
+            return {(*this)(0, 0), (*this)(1, 0), (*this)(2, 0),
+                    (*this)(0, 1), (*this)(1, 1), (*this)(2, 1),
+                    (*this)(0, 2), (*this)(1, 2), (*this)(2, 2)};
         }
 
         // 标量返回的运算（determinant/dot/norm…）无 Empty 可返，失效则返回 NaN：double 没有"空"状态，
@@ -134,9 +128,9 @@ namespace LinAlg
         {
             if (!valid_)
                 return NAN;
-            return m_[0][0] * (m_[1][1] * m_[2][2] - m_[1][2] * m_[2][1]) -
-                   m_[0][1] * (m_[1][0] * m_[2][2] - m_[1][2] * m_[2][0]) +
-                   m_[0][2] * (m_[1][0] * m_[2][1] - m_[1][1] * m_[2][0]);
+            return (*this)(0, 0) * ((*this)(1, 1) * (*this)(2, 2) - (*this)(1, 2) * (*this)(2, 1)) -
+                   (*this)(0, 1) * ((*this)(1, 0) * (*this)(2, 2) - (*this)(1, 2) * (*this)(2, 0)) +
+                   (*this)(0, 2) * ((*this)(1, 0) * (*this)(2, 1) - (*this)(1, 1) * (*this)(2, 0));
         }
 
         // 逆：先算行列式判奇异（|det|<1e-15 → 返回 Empty()，调用方 if(!inv) 取舍）；非奇异才值得
@@ -149,15 +143,15 @@ namespace LinAlg
             if (std::abs(det) < 1e-15)
                 return Empty();
             const double s = 1.0 / det;
-            return {(m_[1][1] * m_[2][2] - m_[1][2] * m_[2][1]) * s,
-                    (m_[0][2] * m_[2][1] - m_[0][1] * m_[2][2]) * s,
-                    (m_[0][1] * m_[1][2] - m_[0][2] * m_[1][1]) * s,
-                    (m_[1][2] * m_[2][0] - m_[1][0] * m_[2][2]) * s,
-                    (m_[0][0] * m_[2][2] - m_[0][2] * m_[2][0]) * s,
-                    (m_[0][2] * m_[1][0] - m_[0][0] * m_[1][2]) * s,
-                    (m_[1][0] * m_[2][1] - m_[1][1] * m_[2][0]) * s,
-                    (m_[0][1] * m_[2][0] - m_[0][0] * m_[2][1]) * s,
-                    (m_[0][0] * m_[1][1] - m_[0][1] * m_[1][0]) * s};
+            return {((*this)(1, 1) * (*this)(2, 2) - (*this)(1, 2) * (*this)(2, 1)) * s,
+                    ((*this)(0, 2) * (*this)(2, 1) - (*this)(0, 1) * (*this)(2, 2)) * s,
+                    ((*this)(0, 1) * (*this)(1, 2) - (*this)(0, 2) * (*this)(1, 1)) * s,
+                    ((*this)(1, 2) * (*this)(2, 0) - (*this)(1, 0) * (*this)(2, 2)) * s,
+                    ((*this)(0, 0) * (*this)(2, 2) - (*this)(0, 2) * (*this)(2, 0)) * s,
+                    ((*this)(0, 2) * (*this)(1, 0) - (*this)(0, 0) * (*this)(1, 2)) * s,
+                    ((*this)(1, 0) * (*this)(2, 1) - (*this)(1, 1) * (*this)(2, 0)) * s,
+                    ((*this)(0, 1) * (*this)(2, 0) - (*this)(0, 0) * (*this)(2, 1)) * s,
+                    ((*this)(0, 0) * (*this)(1, 1) - (*this)(0, 1) * (*this)(1, 0)) * s};
         }
 
         [[nodiscard]] explicit operator bool() const { return valid_; }
@@ -172,9 +166,8 @@ namespace LinAlg
         // 私有便捷构造：本体恒为单位阵，bool 只定有效性（invalid=true → valid_=false，此时本体长啥样
         // 已无所谓）。Identity()=Mat3(false)、Empty()=Mat3(true) 复用它。私有 + explicit 挡隐式转换。
         explicit Mat3(const bool invalid)
-            : m_{{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}}, valid_(!invalid) {}
+            : std::array<double, 9>{1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0}, valid_(!invalid) {}
 
-        double m_[3][3]{};
         bool valid_ = true;
     };
     // 注：SO(3) 流形工具（expmap / nearestRotation / logRotation）在 SO3.h——它们"知道矩阵是旋转"，

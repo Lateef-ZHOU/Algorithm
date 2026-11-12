@@ -15,6 +15,9 @@ template<class T>
 concept PublicArrayAccess = requires(T &v) { v[0]; v.data(); v.fill(0.0); };
 static_assert(!PublicArrayAccess<LinAlg::Vec3>);
 static_assert(!PublicArrayAccess<Joint>);
+static_assert(std::is_base_of_v<std::array<double, 9>, LinAlg::Mat3>);
+static_assert(!std::is_convertible_v<LinAlg::Mat3 *, std::array<double, 9> *>);
+static_assert(!PublicArrayAccess<LinAlg::Mat3>);
 using RxTime = std::chrono::system_clock::time_point;
 int main(int argc, char **argv)
 {
@@ -78,7 +81,7 @@ int main(int argc, char **argv)
     if (!defaultVector || !zeros || empty || !zero(defaultVector) || !zero(zeros) || !zero(empty)) return 15;
     const LinAlg::Vec3 a(1, 2, 3), b(4, 5, 6);
     const auto sum = a + b;
-    const auto scaled = 2.0 * a;
+    const auto scaled = a * 2.0;
     const auto cross = LinAlg::Vec3::cross(a, b);
     if (sum.x() != 5 || sum.y() != 7 || sum.z() != 9
         || scaled.x() != 2 || scaled.y() != 4 || scaled.z() != 6
@@ -93,5 +96,37 @@ int main(int argc, char **argv)
     if (copied || !zero(copied)) return 18;
     copied = a;
     if (!copied || copied.x() != 1 || copied.y() != 2 || copied.z() != 3) return 19;
+    // 非对称矩阵覆盖行优先索引、乘法、转置和求逆，避免对角矩阵掩盖行列颠倒。
+    const LinAlg::Mat3 matrix(1, 2, 3, 0, 1, 4, 5, 6, 0);
+    const LinAlg::Mat3 other(2, 0, 1, 1, 3, 0, 0, 2, 4);
+    const LinAlg::Mat3 productExpected(4, 12, 13, 1, 11, 16, 16, 18, 5);
+    const LinAlg::Mat3 inverseExpected(-24, 18, 5, 20, -15, -4, -5, 4, 1);
+    const auto product = matrix * other;
+    const auto transposed = matrix.transpose();
+    const auto inverse = matrix.inverse();
+    const auto identity = matrix * inverse;
+    const LinAlg::Mat3 defaultMatrix;
+    const auto zeroMatrix = LinAlg::Mat3::Zeros();
+    if (!defaultMatrix || !zeroMatrix || !inverse || matrix.determinant() != 1) return 20;
+    for (int row = 0; row < 3; ++row) {
+        for (int col = 0; col < 3; ++col) {
+            if (defaultMatrix(row, col) != 0 || zeroMatrix(row, col) != 0
+                || product(row, col) != productExpected(row, col)
+                || transposed(row, col) != matrix(col, row)
+                || inverse(row, col) != inverseExpected(row, col)
+                || identity(row, col) != (row == col ? 1.0 : 0.0)
+                || LinAlg::Mat3::Identity()(row, col) != identity(row, col)) return 21;
+        }
+    }
+    auto writable = matrix;
+    writable(1, 2) = 9;
+    if (writable(1, 2) != 9 || matrix(1, 2) != 4 || writable(2, 1) != 6) return 22;
+    const auto emptyMatrix = LinAlg::Mat3::Empty();
+    if (emptyMatrix || (matrix * emptyMatrix) || (emptyMatrix * matrix) || emptyMatrix.transpose()
+        || emptyMatrix.inverse() || zeroMatrix.inverse() || !std::isnan(emptyMatrix.determinant())) return 23;
+    writable = emptyMatrix;
+    if (writable) return 24;
+    writable = matrix;
+    if (!writable || writable(1, 2) != 4) return 25;
     return 0;
 }

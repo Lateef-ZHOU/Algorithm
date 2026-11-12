@@ -108,7 +108,7 @@ public:
         constexpr double D2R = std::numbers::pi / 180.0;
         SO3 R; // 单位
         for (const Joint &j : joints_)
-            R = R * SO3::exp(j.value() * D2R * j); // 逐轴轴角指数(各保证正交)再复合
+            R = R * SO3::exp(j * (j.value() * D2R)); // 逐轴轴角指数(各保证正交)再复合
         return R;
     }
 

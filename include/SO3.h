@@ -71,10 +71,10 @@ public:
         LinAlg::Mat3 R = M;
         for (int it = 0; it < 32; ++it)
         {
-            const LinAlg::Mat3 Rinv = R.inverse();
+            const auto Rinv = R.inverse();
             if (!Rinv)
                 break; // M 奇异 → 提前退出，det 自检会判退化
-            const LinAlg::Mat3 Rit = Rinv.transpose();
+            const LinAlg::Mat3 Rit = Rinv->transpose();
             double diff = 0.0;
             LinAlg::Mat3 next;
             for (int r = 0; r < 3; ++r)

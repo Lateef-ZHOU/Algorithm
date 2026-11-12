@@ -69,7 +69,7 @@ namespace WindProfile
                 for (int i = 0; i < N; ++i)
                     AtA(r, c) += A[i * 3 + r] * A[i * 3 + c];
 
-        const LinAlg::Mat3 AtA_inv = AtA.inverse();
+        const auto AtA_inv = AtA.inverse();
         if (!AtA_inv) return {}; // 伪逆 (AᵀA)⁻¹ 奇异 → 几何退化
 
         QVector<double> Pinv(3 * N, 0.0);
@@ -78,7 +78,7 @@ namespace WindProfile
             {
                 double val = 0.0;
                 for (int c = 0; c < 3; ++c)
-                    val += AtA_inv(r, c) * A[i * 3 + c];
+                    val += (*AtA_inv)(r, c) * A[i * 3 + c];
                 Pinv[r * N + i] = val;
             }
 

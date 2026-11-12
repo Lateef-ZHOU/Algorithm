@@ -1,6 +1,7 @@
 #pragma once
 #include <array>
 #include <cmath>
+#include <optional>
 
 // ============================================================
 // LinAlg — 3D 线性代数原语（最底座，零几何 / 坐标系 / 角度语义）
@@ -11,10 +12,8 @@
 // （指数映射、最近旋转、旋转对数、角 ↔ 朝向的约定）都在 SO3.h：本文件管裸矩阵，那个管旋转。
 //
 // Vec3 / Mat3 是**封装类**：数据私有，对外只给构造函数 + 访问器（Vec3 的 x()/y()/z()、
-// Mat3 的 operator()(r,c)）+ 运算。有效性用私有 bool valid_，经 explicit operator bool 暴露
-// （if(M)/if(!M) 即判），Empty() 造无效实例（inverse 奇异时返回，此后经运算逐级传播）；不抢占
-// double 的 NaN 位、对 /fp:fast 免疫。一步构建结果靠 9 参（Mat3）/ 3 参（Vec3）构造函数——
-// `return {e0, …}` 仍是列表初始化命中该构造函数，写起来如数学原样：R = A * B * C。
+// Mat3 的 operator()(r,c)）+ 运算。Vec3 保留缺测有效位；Mat3 始终保存九个数，
+// 求逆失败由 std::optional<Mat3> 的 nullopt 表达，不在矩阵内另存有效位。
 // 「左操作数即本类型」的运算做成成员（A*B、a+b、v*s、A.transpose()/inverse()/determinant()）；
 // dot / cross 使用静态双参；标量乘统一使用类内的 v*s 成员运算符。
 // ============================================================
@@ -74,7 +73,7 @@ namespace LinAlg
 
     private:
         // 私有便捷构造：本体恒为零向量，bool 只定有效性（invalid=true → valid_=false）。Zeros()=
-        // Vec3(false)、Empty()=Vec3(true) 复用它。私有 + explicit 挡隐式转换。与 Mat3(bool) 同形。
+        // Vec3(false)、Empty()=Vec3(true) 复用它。私有 + explicit 挡隐式转换。
         explicit Vec3(const bool invalid) : std::array<double, 3>{}, valid_(!invalid) {}
 
         bool valid_ = true;
@@ -90,16 +89,13 @@ namespace LinAlg
              const double a20, const double a21, const double a22)
             : std::array<double, 9>{a00, a01, a02, a10, a11, a12, a20, a21, a22} {}
 
-        // 元素访问器：const 读 / 非 const 读写（支持 M(r,c) += …）。原始访问器，不查 valid_
-        // （非 const 版须返回真实左值，无从返回 Empty）；有效性在运算层 / 经 operator bool 判。
+        // 元素访问器：const 读 / 非 const 读写（支持 M(r,c) += …）。
         [[nodiscard]] double operator()(const int r, const int c) const { return (*this)[r * 3 + c]; }
         [[nodiscard]] double &operator()(const int r, const int c) { return (*this)[r * 3 + c]; }
 
-        // ---- 左操作数即 Mat3 的运算：成员（任一操作数无效 → 失效传播，返回 Empty）----
+        // ---- 矩阵运算 ----
         [[nodiscard]] Mat3 operator*(const Mat3 &B) const
         {
-            if (!valid_ || !B.valid_)
-                return Empty();
             return {(*this)(0, 0) * B(0, 0) + (*this)(0, 1) * B(1, 0) + (*this)(0, 2) * B(2, 0),
                     (*this)(0, 0) * B(0, 1) + (*this)(0, 1) * B(1, 1) + (*this)(0, 2) * B(2, 1),
                     (*this)(0, 0) * B(0, 2) + (*this)(0, 1) * B(1, 2) + (*this)(0, 2) * B(2, 2),
@@ -114,36 +110,27 @@ namespace LinAlg
         // 转置（正交阵的转置即逆）。
         [[nodiscard]] Mat3 transpose() const
         {
-            if (!valid_)
-                return Empty();
             return {(*this)(0, 0), (*this)(1, 0), (*this)(2, 0),
                     (*this)(0, 1), (*this)(1, 1), (*this)(2, 1),
                     (*this)(0, 2), (*this)(1, 2), (*this)(2, 2)};
         }
 
-        // 标量返回的运算（determinant/dot/norm…）无 Empty 可返，失效则返回 NaN：double 没有"空"状态，
-        // NaN 是 IEEE 的"此实数不存在"，且任何 <eps 比较对 NaN 均为 false，失效不会误过阈值。这是临时
-        // 计算信号；对象自身的有效位不借 NaN 存（见文件头）。
         [[nodiscard]] double determinant() const
         {
-            if (!valid_)
-                return NAN;
             return (*this)(0, 0) * ((*this)(1, 1) * (*this)(2, 2) - (*this)(1, 2) * (*this)(2, 1)) -
                    (*this)(0, 1) * ((*this)(1, 0) * (*this)(2, 2) - (*this)(1, 2) * (*this)(2, 0)) +
                    (*this)(0, 2) * ((*this)(1, 0) * (*this)(2, 1) - (*this)(1, 1) * (*this)(2, 0));
         }
 
-        // 逆：先算行列式判奇异（|det|<1e-15 → 返回 Empty()，调用方 if(!inv) 取舍）；非奇异才值得
+        // 逆：先算行列式判奇异（|det|<1e-15 → 返回 nullopt）；非奇异才值得
         // 算伴随阵（= 余子式转置）。返回阵每项 = 对应代数余子式 / det，一步构造成形。
-        [[nodiscard]] Mat3 inverse() const
+        [[nodiscard]] std::optional<Mat3> inverse() const
         {
-            if (!valid_)
-                return Empty();
             const double det = determinant();
             if (std::abs(det) < 1e-15)
-                return Empty();
+                return std::nullopt;
             const double s = 1.0 / det;
-            return {((*this)(1, 1) * (*this)(2, 2) - (*this)(1, 2) * (*this)(2, 1)) * s,
+            return Mat3{((*this)(1, 1) * (*this)(2, 2) - (*this)(1, 2) * (*this)(2, 1)) * s,
                     ((*this)(0, 2) * (*this)(2, 1) - (*this)(0, 1) * (*this)(2, 2)) * s,
                     ((*this)(0, 1) * (*this)(1, 2) - (*this)(0, 2) * (*this)(1, 1)) * s,
                     ((*this)(1, 2) * (*this)(2, 0) - (*this)(1, 0) * (*this)(2, 2)) * s,
@@ -154,21 +141,8 @@ namespace LinAlg
                     ((*this)(0, 0) * (*this)(1, 1) - (*this)(0, 1) * (*this)(1, 0)) * s};
         }
 
-        [[nodiscard]] explicit operator bool() const { return valid_; }
-
-        // 常用实例：一律静态工厂（统一出口：不让 Identity 是常量、Empty 却是函数）。
-        // Identity()/Empty() 复用下面的私有 bool 构造；Zeros() 走公开 9 参构造（valid_ 默认真）。
-        [[nodiscard]] static Mat3 Identity() { return Mat3(false); }
-        [[nodiscard]] static Mat3 Empty() { return Mat3(true); }
+        [[nodiscard]] static Mat3 Identity() { return {1, 0, 0, 0, 1, 0, 0, 0, 1}; }
         [[nodiscard]] static Mat3 Zeros() { return {0, 0, 0, 0, 0, 0, 0, 0, 0}; }
-
-    private:
-        // 私有便捷构造：本体恒为单位阵，bool 只定有效性（invalid=true → valid_=false，此时本体长啥样
-        // 已无所谓）。Identity()=Mat3(false)、Empty()=Mat3(true) 复用它。私有 + explicit 挡隐式转换。
-        explicit Mat3(const bool invalid)
-            : std::array<double, 9>{1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0}, valid_(!invalid) {}
-
-        bool valid_ = true;
     };
     // 注：SO(3) 流形工具（expmap / nearestRotation / logRotation）在 SO3.h——它们"知道矩阵是旋转"，
     // 属旋转层；本头是零几何语义的纯线代。绕基轴的初等旋转不单列：它只是 expmap 的特例

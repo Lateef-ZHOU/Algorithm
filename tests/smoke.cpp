@@ -2,6 +2,7 @@
 #include <chrono>
 #include <cmath>
 #include <memory>
+#include <optional>
 #include <type_traits>
 #include <vector>
 #include <QCoreApplication>
@@ -104,16 +105,18 @@ int main(int argc, char **argv)
     const auto product = matrix * other;
     const auto transposed = matrix.transpose();
     const auto inverse = matrix.inverse();
-    const auto identity = matrix * inverse;
+    static_assert(std::is_same_v<decltype(matrix.inverse()), std::optional<LinAlg::Mat3>>);
+    if (!inverse) return 20;
+    const auto identity = matrix * *inverse;
     const LinAlg::Mat3 defaultMatrix;
     const auto zeroMatrix = LinAlg::Mat3::Zeros();
-    if (!defaultMatrix || !zeroMatrix || !inverse || matrix.determinant() != 1) return 20;
+    if (matrix.determinant() != 1) return 20;
     for (int row = 0; row < 3; ++row) {
         for (int col = 0; col < 3; ++col) {
             if (defaultMatrix(row, col) != 0 || zeroMatrix(row, col) != 0
                 || product(row, col) != productExpected(row, col)
                 || transposed(row, col) != matrix(col, row)
-                || inverse(row, col) != inverseExpected(row, col)
+                || (*inverse)(row, col) != inverseExpected(row, col)
                 || identity(row, col) != (row == col ? 1.0 : 0.0)
                 || LinAlg::Mat3::Identity()(row, col) != identity(row, col)) return 21;
         }
@@ -121,12 +124,12 @@ int main(int argc, char **argv)
     auto writable = matrix;
     writable(1, 2) = 9;
     if (writable(1, 2) != 9 || matrix(1, 2) != 4 || writable(2, 1) != 6) return 22;
-    const auto emptyMatrix = LinAlg::Mat3::Empty();
-    if (emptyMatrix || (matrix * emptyMatrix) || (emptyMatrix * matrix) || emptyMatrix.transpose()
-        || emptyMatrix.inverse() || zeroMatrix.inverse() || !std::isnan(emptyMatrix.determinant())) return 23;
-    writable = emptyMatrix;
-    if (writable) return 24;
+    // 零矩阵和非零奇异矩阵都是正常矩阵，只是不存在逆。
+    const LinAlg::Mat3 singular(1, 2, 3, 2, 4, 6, 0, 0, 0);
+    if (zeroMatrix.inverse() || singular.inverse()) return 23;
+    const LinAlg::Mat3 nearSingular(1, 0, 0, 0, 1, 0, 0, 0, 1e-16);
+    if (nearSingular.inverse()) return 24;
     writable = matrix;
-    if (!writable || writable(1, 2) != 4) return 25;
+    if (writable(1, 2) != 4) return 25;
     return 0;
 }

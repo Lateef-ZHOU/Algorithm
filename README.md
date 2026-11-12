@@ -1,5 +1,9 @@
 # Algorithm
 
+2026-11-12 用户定：Mat3 删除 `valid_`、bool 转换、`Empty()` 及相关判断，只保存九个数。`inverse()` 返回 `std::optional<Mat3>`，沿用 `|det| < 1e-15` 的判据，失败返回 `std::nullopt`；风廓线反演和最近旋转迭代先判空再使用结果。SO3 求逆仍直接转置，Vec3 缺测有效位本轮保持。此决定取代下方前一轮保留矩阵有效性的约定。
+
+本轮验证：MSVC Release /W4 /WX 与公开头独立编译通过，Algorithm CTest 2/2 通过（正常求逆、零矩阵、非零奇异矩阵及原阈值拒绝）；本地 Algorithm 下游设备/任务测试程序增量构建和 `device_lifecycle` 1/1 通过。主程序固定依赖未改，未推送。
+
 2026-11-12 用户定：Mat3 私有继承 `std::array<double, 9>`，删除二维数组成员，`operator()(r,c)` 按行优先索引访问。默认/零矩阵、单位/无效矩阵及运算的有效性传播保持。Vec3 删除自由函数 `double * Vec3`，所有调用统一为类内成员 `Vec3 * double`；不使用 friend，不新增视图接口。
 
 Mat3 本轮验证：MSVC Release /W4 /WX、公开头独立编译、Algorithm CTest 2/2 通过；覆盖非对称矩阵乘法、转置、求逆、行列式、读写索引、默认/单位/零矩阵和无效传播。使用本地 Algorithm 的下游设备/任务测试程序增量构建及 `device_lifecycle` 1/1 通过；主程序固定依赖未改，未推送。

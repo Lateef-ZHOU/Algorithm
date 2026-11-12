@@ -69,6 +69,28 @@ static_assert(noexcept(SO3::nearestRotation(LinAlg::Mat3{})));
 static_assert(noexcept(SO3::logRotation(LinAlg::Mat3{})));
 static_assert(noexcept(Wrap360(0.0)));
 static_assert(std::is_base_of_v<std::vector<Joint>, GimbalModel>);
+struct MissingInverse : GimbalModel {};
+struct WrongInverseResult : GimbalModel {
+    static WorldModel fromOrientation(const SO3 &);
+};
+struct InheritedInverse : WorldModel {};
+struct UnrelatedModel {
+    static UnrelatedModel fromOrientation(const SO3 &);
+};
+class PrivateModel : private GimbalModel {
+public:
+    static PrivateModel fromOrientation(const SO3 &);
+};
+static_assert(!GimbalModelLike<GimbalModel> && !GimbalModelLike<MissingInverse>);
+static_assert(!GimbalModelLike<WrongInverseResult> && !GimbalModelLike<InheritedInverse>);
+static_assert(!GimbalModelLike<UnrelatedModel> && !GimbalModelLike<PrivateModel>);
+template<class T> concept ModelDistanceAvailable = requires(const T &a, const T &b) {
+    { GimbalModel::distance(a, b) } -> std::same_as<double>;
+};
+static_assert(ModelDistanceAvailable<WorldModel> && ModelDistanceAvailable<PanTiltModel>);
+static_assert(!ModelDistanceAvailable<GimbalModel> && !ModelDistanceAvailable<MissingInverse>);
+static_assert(!ModelDistanceAvailable<WrongInverseResult> && !ModelDistanceAvailable<InheritedInverse>);
+static_assert(!ModelDistanceAvailable<UnrelatedModel> && !ModelDistanceAvailable<PrivateModel>);
 static_assert(!std::is_convertible_v<WorldModel*, std::vector<Joint>*>);
 static_assert(!std::is_convertible_v<PanTiltModel*, std::vector<Joint>*>);
 template<class T> concept PublicJointContainer = requires(T &v) { v.clear(); v[0]; v.begin(); };

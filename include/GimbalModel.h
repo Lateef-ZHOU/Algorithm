@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cmath>
 #include <chrono>
+#include <concepts>
 #include <numbers>
 #include <utility>
 #include <vector>
@@ -59,6 +60,16 @@ private:
     double value_;
 };
 
+class GimbalModel;
+
+// 完整模型接口：公开继承共同实现，反解返回自身类型；不证明有解、唯一或正反解互逆。
+// 仅在完整类型的使用处检查，不能在派生类定义完成前求值。
+template <class T>
+concept GimbalModelLike = std::derived_from<T, GimbalModel> && requires(const SO3 &orientation)
+{
+    { T::fromOrientation(orientation) } -> std::same_as<T>;
+};
+
 // ============================================================
 // GimbalModel — 一台云台的**一个位形**（关节列表，每根关节自带当前值）：位形 ↔ 朝向
 //
@@ -91,8 +102,8 @@ public:
     //   · **圆周差**：每根关节都是一圈，0° 与 360° 是同一处，直接相减在跨零时会得出近一整圈的假距离——实机：
     //     命令 0°、停在 359.97°，差 359.97 实为 0.03。算法（用户提出）：两角差的绝对值超过半周，就取 360 − |差|。
     //   · **取最大者**：保持"每轴都在容差内"的含义，族级收集器的容差照旧按单轴度数给。
-    // 模板只为把"两台同型"钉在编译期（WorldModel 与 PanTiltModel 比不了）；调用面写具体型（PanTiltModel::distance）。
-    template <class Model>
+    // 仅接收两个同型的完整模型（WorldModel 与 PanTiltModel 比不了）；调用面写具体型（PanTiltModel::distance）。
+    template <GimbalModelLike Model>
     [[nodiscard]] static double distance(const Model &a, const Model &b)
     {
         double worst = 0.0;
@@ -241,6 +252,9 @@ public:
         return {world.azimuth(), world.elevation()};
     }
 };
+
+static_assert(GimbalModelLike<WorldModel>);
+static_assert(GimbalModelLike<PanTiltModel>);
 
 // 按到料时刻排列的世界指向；采样者按前值保持解释相邻回报之间的区间。
 using WorldPoseHistory = std::vector<std::pair<std::chrono::system_clock::time_point, WorldModel>>;

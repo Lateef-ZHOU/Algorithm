@@ -1,5 +1,9 @@
 # Algorithm
 
+2026-11-13 用户定：新增 GimbalModelLike，要求公开继承 GimbalModel，并提供接受 const SO3&、精确返回自身类型的静态 fromOrientation。GimbalModel::distance 以此约束同型完整模型，WorldModel/PanTiltModel 定义完成后用 static_assert 检查。concept 只检查接口，不证明反解存在、唯一或与正解互逆；公式、阈值、极点和双轴忽略翻滚的行为不变。型号标签模板不属于位形模型，不套用该约束。
+
+本轮验证：MSVC Release 增量构建与公开头独立编译通过，无编译警告；Algorithm 2/2、TaskCore 模块冒烟与 GMB 收集器测试 2/2 通过。编译期验证拒绝缺反解、错返回类型、继承父类反解、无继承及私有继承的类型，同时确认 distance 入口拒绝这些类型；保留普通姿态和极点回归。未推送。
+
 2026-11-13 用户定：三角反解直接由 WorldModel::fromOrientation 返回 WorldModel，专用换基逻辑与极点阈值收为 WorldModel 私有实现；删除 GimbalModel 的 intrinsicXYZ 及三轴反解假设。PanTiltModel 因前两根关节轴与 WorldModel 一致，复用其反解并取方位、高度，仍忽略翻滚。公式、运算顺序、kPoleCos=1.7453284e-3 和极点带内第三角归零的代表解不变。SO3 新增返回 SO3 的 constexpr/noexcept Identity，正向合成显式以它初始化，不改变默认构造。
 
 本轮验证：Windows / MSVC Release 增量构建、公开头独立编译通过，无编译警告；Algorithm 2/2、使用本地 Algorithm 的 TaskCore 5/5（含界面冒烟）通过。覆盖单位旋转的返回类型、常量求值、普通姿态、南北极点、极点带内外及双轴复用结果；未推送。

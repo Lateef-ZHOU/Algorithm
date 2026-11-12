@@ -18,8 +18,20 @@ static_assert([] {
     constexpr auto product = identity * inverse;
     for (int r = 0; r < 3; ++r)
         for (int c = 0; c < 3; ++c)
-            if (product(r, c) != (r == c ? 1.0 : 0.0)) return false;
+            if (product.matrix()(r, c) != (r == c ? 1.0 : 0.0)) return false;
     return noexcept(SO3{}) && noexcept(identity.inverseRotation()) && noexcept(identity * inverse);
+}());
+static_assert(std::is_base_of_v<LinAlg::Mat3, SO3>);
+static_assert(!std::is_convertible_v<SO3*, LinAlg::Mat3*>);
+static_assert(!std::is_convertible_v<const SO3&, const LinAlg::Mat3&>);
+template<class T> concept PublicMatrixMutation = requires(T &v) { v(0, 0) = 2.0; };
+static_assert(!PublicMatrixMutation<SO3>);
+static_assert(std::is_same_v<decltype(SO3{}.matrix()), LinAlg::Mat3>);
+static_assert([] {
+    constexpr SO3 rotation;
+    auto copy = rotation.matrix();
+    copy(0, 0) = 7;
+    return rotation.matrix()(0, 0) == 1 && noexcept(rotation.matrix());
 }());
 static_assert(std::is_same_v<decltype(SO3::exp(LinAlg::Vec3{})), SO3>);
 static_assert(noexcept(SO3::exp(LinAlg::Vec3{})));
@@ -206,11 +218,11 @@ int main(int argc, char **argv)
     // 旋转求逆保留 SO3 类型，通用矩阵求逆仍返回 optional。
     const auto rotation = SO3::exp(LinAlg::Vec3(0.2, -0.3, 0.4));
     static_assert(std::is_same_v<decltype(rotation.inverseRotation()), SO3>);
-    static_assert(std::is_same_v<decltype(rotation.inverse()), std::optional<LinAlg::Mat3>>);
+    static_assert(std::is_same_v<decltype(rotation.matrix().inverse()), std::optional<LinAlg::Mat3>>);
     const auto cancelledRotation = rotation * rotation.inverseRotation();
     for (int row = 0; row < 3; ++row)
         for (int col = 0; col < 3; ++col)
-            if (std::abs(cancelledRotation(row, col) - (row == col ? 1.0 : 0.0)) > 1e-12) return 28;
+            if (std::abs(cancelledRotation.matrix()(row, col) - (row == col ? 1.0 : 0.0)) > 1e-12) return 28;
     // 与改写前的逐元素迭代比对，包含求逆失败及 32 次迭代仍未收敛的输入。
     const auto previousIteration = [](LinAlg::Mat3 R) {
         for (int it = 0; it < 32; ++it) {
@@ -238,11 +250,11 @@ int main(int argc, char **argv)
             for (int c = 0; c < 3; ++c)
                 if (actual(r, c) != expected(r, c)) return 29;
     }
-    const auto recovered = SO3::logRotation(rotation);
+    const auto recovered = SO3::logRotation(rotation.matrix());
     if ((recovered - LinAlg::Vec3(0.2, -0.3, 0.4)).norm() > 1e-12
         || !zero(SO3::logRotation(LinAlg::Mat3::Identity()))
-        || SO3::exp(LinAlg::Vec3(0.5e-12, 0, 0))(1, 2) != 0
-        || SO3::exp(LinAlg::Vec3(1e-12, 0, 0))(1, 2) != -std::sin(1e-12)) return 30;
+        || SO3::exp(LinAlg::Vec3(0.5e-12, 0, 0)).matrix()(1, 2) != 0
+        || SO3::exp(LinAlg::Vec3(1e-12, 0, 0)).matrix()(1, 2) != -std::sin(1e-12)) return 30;
     const double below = std::nextafter(1e-12, 0.0);
     if (a / below || a / -below) return 31;
     return 0;

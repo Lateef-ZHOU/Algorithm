@@ -9,10 +9,10 @@
 // Wrap360 接收并返回度。此处不保存关节角，也不负责装配模型的单位转换。
 //
 // SO3 以 Mat3 保存朝向，提供旋转复合、逆旋转及相关算法，不增加成员状态。
-// 当前仍公开继承 Mat3：可写元素和基类引用并未被封闭，调用方必须保持旋转矩阵约束。
+// 私有继承 Mat3，不公开元素写口或基类转换；一般线代通过 matrix() 取得独立值。
 // fromApprox 保留原迭代结果，不验证正交性、行列式为 +1 或是否收敛。
 // 所有数值运算沿用 Matrix.h 的有限输入及中间结果契约。
-class SO3 : public LinAlg::Mat3
+class SO3 : private LinAlg::Mat3
 {
 public:
     constexpr SO3() noexcept : LinAlg::Mat3(LinAlg::Mat3::Identity()) {} // 单位朝向
@@ -23,6 +23,9 @@ public:
     [[nodiscard]] constexpr SO3 inverseRotation() const noexcept { return SO3(transpose()); } // 满足旋转矩阵契约时，转置即逆
     // 复合保型（左乘）：旋转不可交换，顺序固定。
     [[nodiscard]] constexpr SO3 operator*(const SO3 &o) const noexcept { return SO3(LinAlg::Mat3::operator*(o)); }
+
+    // 一般线代（换基、标定求和）使用独立矩阵值，不借出内部可写存储。
+    [[nodiscard]] constexpr LinAlg::Mat3 matrix() const noexcept { return *this; }
 
     // 角度回绕到 [0, 360)（关节进窗、反解收尾用）。
     [[nodiscard]] static double Wrap360(double deg) noexcept

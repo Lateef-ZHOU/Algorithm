@@ -180,7 +180,7 @@ private:
     [[nodiscard]] LinAlg::Mat3 jointBasis(const SO3 &R) const
     {
         const LinAlg::Mat3 U = orthoBasis();
-        return U.transpose() * R * U;
+        return U.transpose() * R.matrix() * U;
     }
 
     // 把关节轴补成正交 3×3：第 3 列缺则用前两轴叉积补(双轴→û₁×û₂)。要求各轴正交、N≥2(任何 pan-tilt 皆是)。

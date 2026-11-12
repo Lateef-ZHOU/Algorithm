@@ -1,5 +1,9 @@
 # Algorithm
 
+2026-11-12 用户定：SO3 改为 private 继承 Mat3，不再隐式转换为基类，也不公开矩阵元素写口或通用求逆。旋转复合保留 `operator*(const SO3&) -> SO3`，旋转求逆仍为 `inverseRotation()`。换基和标定算法的通用线代显式通过 `matrix()` 取得 Mat3 值副本；标定的求和、补秩及行列式判断不属于旋转复合，不把一般矩阵结果包装为 SO3。算法、阈值与 fromApprox 失败行为不变。
+
+验证：Windows / MSVC Release 增量构建、公开头编译通过；Algorithm 2/2、TaskCore 5/5、ChartCore 3/3 测试通过。新增编译期验证：不能转换为 Mat3 指针/引用、不能写元素、matrix 返回值且修改副本不影响原朝向。下游验证使用本地 Algorithm 覆盖，未更新远端固定版本，未推送。
+
 2026-11-12 用户定：合并 SO3 的指数映射入口，仅保留直接返回 SO3 的 `exp`，删除 `expmap`。默认及内部包装构造、逆旋转和旋转复合补齐 `constexpr noexcept`；运行期数学函数补齐 `noexcept`。纠正角度单位、投影迭代退出、近 π 对数退化及重复投影注释；算法、阈值和失败行为保持。公开继承暂不调整，调用方仍须维护旋转矩阵约束；`fromApprox` 不承诺验证正交性或收敛。
 
 本轮验证：Windows / MSVC Release /W4 /WX 增量构建、公开头独立编译和 CTest 2/2 通过，补充 SO3 常量求值、返回类型与 noexcept 断言；保留旋转、近零边界和极分解回归。仅本地整理，未推送。

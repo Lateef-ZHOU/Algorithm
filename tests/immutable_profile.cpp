@@ -13,7 +13,7 @@ struct Spec {
 using Frame = VerticalWindProfileUnit<Spec>;
 static_assert(ImmutableWallClockFrame<Frame>);
 static_assert(std::derived_from<Frame, Spec>);
-static_assert(std::derived_from<Frame, WallClockArray<std::optional<LinAlg::Vec3>, 3>>);
+static_assert(std::derived_from<Frame, std::array<const std::optional<LinAlg::Vec3>, 3>>);
 static_assert(std::is_const_v<decltype(Frame::at)>);
 static_assert(std::is_const_v<decltype(Frame::elevationDeg)>);
 static_assert(std::same_as<decltype(std::declval<Frame&>()[0]), const std::optional<LinAlg::Vec3>&>);
@@ -30,7 +30,8 @@ int main()
     const auto at = std::chrono::system_clock::time_point(std::chrono::seconds(100));
     std::array<std::optional<LinAlg::Vec3>, 3> values{LinAlg::Vec3(3,4,1), std::nullopt, LinAlg::Vec3::Zeros()};
     auto first = std::make_shared<const Frame>(at, 30.0, values);
-    const auto *data = first->values().data();
+    const auto *data = first->data();
+    if (first->size() != 3 || first->end() - first->begin() != 3 || &first->front() != data) return 8;
     values[0] = LinAlg::Vec3(9,9,9);
     if ((*first)[0]->x() != 3 || (*first)[1] || !(*first)[2] || (*first)[2]->x() != 0) return 1;
     if (std::abs(first->heightAt(2) - 30) > 1e-12) return 2;

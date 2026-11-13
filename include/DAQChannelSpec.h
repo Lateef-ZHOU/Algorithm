@@ -55,31 +55,6 @@ concept DAQChannelSpec = std::is_empty_v<Spec> && requires
         / sizeof(double) / static_cast<std::size_t>(Spec::frequencyBinCount));
 };
 
-// 已完成的墙钟数组：元素及时间在构造时一次交入，此后只能读取，不能整体赋值。
-// 历史环替换其共享指针，不在原对象上覆盖；借用只允许来自左值。
-template<class T, std::size_t N>
-class WallClockArray : private std::array<const T, N>
-{
-public:
-    const std::chrono::system_clock::time_point at;
-
-    constexpr WallClockArray(std::chrono::system_clock::time_point time, std::array<T, N> values)
-        : WallClockArray(time, std::move(values), std::make_index_sequence<N>{}) {}
-
-    [[nodiscard]] constexpr const T &operator[](std::size_t i) const & noexcept
-    { return std::array<const T, N>::operator[](i); }
-    const T &operator[](std::size_t) const && = delete;
-    [[nodiscard]] constexpr std::span<const T, N> values() const & noexcept
-    { return std::span<const T, N>(this->data(), N); }
-    auto values() const && = delete;
-
-private:
-    template<std::size_t... I>
-    constexpr WallClockArray(std::chrono::system_clock::time_point time, std::array<T, N> &&values,
-                            std::index_sequence<I...>)
-        : std::array<const T, N>{std::move(values[I])...}, at(time) {}
-};
-
 // 新整帧的时间必须在类型上不可变；通用 WallClockElement 的时间提取契约不变。
 template<class Frame>
 concept ImmutableWallClockFrame = requires {
@@ -87,17 +62,23 @@ concept ImmutableWallClockFrame = requires {
 };
 
 // 通道反演结果：每个距离门一个 ENU 风矢量（m/s）；nullopt 为缺测，零向量为静风。
+// 数组元素、时间和高度角不可修改，历史通过共享指针替换整帧。公开数组接口的引用/迭代器须在帧存活期间使用。
 // 只保存本轮平均高度角；高度 = 规格斜距 × sin(高度角)，不重复保存高度起点和层距。
 template<DAQChannelSpec Spec>
 struct VerticalWindProfileUnit : public Spec,
-    public WallClockArray<std::optional<LinAlg::Vec3>, Spec::rangeGateCount>
+    public std::array<const std::optional<LinAlg::Vec3>, Spec::rangeGateCount>
 {
+    const std::chrono::system_clock::time_point at;
     const double elevationDeg;
 
     constexpr VerticalWindProfileUnit(std::chrono::system_clock::time_point time, double elevation,
         std::array<std::optional<LinAlg::Vec3>, Spec::rangeGateCount> values)
-        : WallClockArray<std::optional<LinAlg::Vec3>, Spec::rangeGateCount>(time, std::move(values)),
-          elevationDeg(elevation) {}
+        : VerticalWindProfileUnit(time, elevation, std::move(values),
+                                  std::make_index_sequence<Spec::rangeGateCount>{}) {}
+
+    [[nodiscard]] constexpr std::span<const std::optional<LinAlg::Vec3>, Spec::rangeGateCount> values() const & noexcept
+    { return std::span<const std::optional<LinAlg::Vec3>, Spec::rangeGateCount>(this->data(), this->size()); }
+    auto values() const && = delete;
 
     [[nodiscard]] double heightStartM() const noexcept
     { return Spec::rangeStartM * std::sin(elevationDeg * std::numbers::pi / 180.0); }
@@ -105,6 +86,14 @@ struct VerticalWindProfileUnit : public Spec,
     { return Spec::rangeStepM * std::sin(elevationDeg * std::numbers::pi / 180.0); }
     [[nodiscard]] double heightAt(std::size_t i) const noexcept
     { return heightStartM() + static_cast<double>(i) * heightStepM(); }
+
+private:
+    template<std::size_t... I>
+    constexpr VerticalWindProfileUnit(std::chrono::system_clock::time_point time, double elevation,
+        std::array<std::optional<LinAlg::Vec3>, Spec::rangeGateCount> &&values, std::index_sequence<I...>)
+        : std::array<const std::optional<LinAlg::Vec3>, Spec::rangeGateCount>{std::move(values[I])...},
+          at(time), elevationDeg(elevation) {}
+
 };
 
 // 一帧径向风速：每个距离门一个 double（m/s），斜距轴直接取通道规格。

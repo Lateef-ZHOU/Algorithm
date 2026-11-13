@@ -2,7 +2,7 @@
 
 ## 墙钟环形历史（2026-11-13 用户定）
 
-`DAQChannelSpec.h` 定义 `WallClockArray<T,N>` 和 `VerticalWindProfileUnit<Spec>`。前者私有继承 `std::array<const T,N>`，墙钟时间也是 const；后者公开继承具体 Spec 和墙钟数组，固定每门一个 `optional<Vec3>`，并保存 const 平均高度角。高度由规格斜距乘以高度角的正弦得到，不另存高度数组。对象可复制/移动构造，但不能赋值或修改元素；借用接口只接受左值。`ImmutableWallClockFrame` 要求时间成员类型为 const 墙钟时间，原 `WallClockElement` 不变。
+`DAQChannelSpec.h` 定义 `VerticalWindProfileUnit<Spec>`，直接公开继承具体 Spec 和 `std::array<const std::optional<LinAlg::Vec3>, Spec::rangeGateCount>`，时间戳与平均高度角也是 const，不再设置通用墙钟数组中间层。高度由规格斜距乘以高度角的正弦得到。对象可复制/移动构造，不能赋值或修改元素；公开数组接口的借用遵循标准容器生命周期，`values()` 只接受左值。`ImmutableWallClockFrame` 约束 const 时间，原 `WallClockElement` 不变。
 
 `WindProfile::Calc<Spec>` 校验输入网格匹配静态规格，在局部数组完成全部反演后一次构造 `shared_ptr<const VerticalWindProfileUnit<Spec>>`。缺测仍为 nullopt，静风仍为有效零向量。历史环覆盖共享指针，不覆盖不可变帧对象；取出的共享指针可独立保活，单纯借用的 span/迭代器不保活。
 

@@ -1,3 +1,7 @@
+## 2026-11-13 风廓线接口整理（用户定）
+
+删除仅测试使用的 heightAt，保留高度起点和步进接口，测试直接验证二者。VerticalWindProfileUnit 构造函数按 Spec 的默认构造补条件 noexcept，与 Spectrum、RadialWind 一致；清理无用的 <utility>。数据布局、四束历史和算法不变。
+
 ## 2026-11-13 通道规格与借用入口（用户定）
 
 DAQChannelSpec 要求规格可默认构造且非 final，与三类帧继承规格的实际需求一致。Spectrum::row 仅接受左值，拒绝可写或只读右值；返回的 span 不保活原谱，原谱销毁前须结束借用。越界仍返回空视图，数据布局、四束历史和算法不变。

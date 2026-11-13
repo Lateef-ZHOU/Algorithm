@@ -2,6 +2,7 @@
 #include "WallClockHistory.h"
 #include "WindField.h"
 #include <type_traits>
+#include <utility>
 
 struct Spec {
     static constexpr const char *name = "immutable-test";
@@ -11,6 +12,13 @@ struct Spec {
     static constexpr double wavelengthM = 1.55e-6, zeroWindMHz = 80;
 };
 using Frame = VerticalWindProfileUnit<Spec>;
+struct ThrowingSpec : Spec {
+    ThrowingSpec() noexcept(false) {}
+};
+static_assert(DAQChannelSpec<ThrowingSpec>);
+static_assert(std::is_nothrow_constructible_v<Frame, std::chrono::system_clock::time_point, double>);
+static_assert(!std::is_nothrow_constructible_v<VerticalWindProfileUnit<ThrowingSpec>,
+    std::chrono::system_clock::time_point, double>);
 static_assert(ImmutableWallClockFrame<Frame>);
 static_assert(!std::is_copy_constructible_v<Spectrum<Spec>> && !std::is_move_constructible_v<Spectrum<Spec>>);
 static_assert(!std::is_copy_assignable_v<Spectrum<Spec>>);
@@ -45,7 +53,8 @@ int main()
     if (first->size() != 3 || first->end() - first->begin() != 3 || &first->front() != data) return 8;
     values[0] = LinAlg::Vec3(9,9,9);
     if ((*first)[0]->x() != 3 || (*first)[1] || !(*first)[2] || (*first)[2]->x() != 0) return 1;
-    if (std::abs(first->heightAt(2) - 30) > 1e-12) return 2;
+    if (std::abs(first->heightStartM() - 15.0) > 1e-12
+        || std::abs(first->heightStepM() - 7.5) > 1e-12) return 2;
     std::weak_ptr<const Frame> weak = first;
     auto view = shareWindProfile(first);
     if (view->winds.data() != data || view->at != at || view->winds.size() != 3) return 3;

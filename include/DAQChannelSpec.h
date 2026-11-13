@@ -11,7 +11,6 @@
 #include <cmath>
 #include <numbers>
 #include <optional>
-#include <utility>
 #include "Matrix.h"
 
 // 一路采集通道的型号规格，不带帧数据或实例状态；可默认构造且可被继承。
@@ -117,6 +116,7 @@ struct VerticalWindProfileUnit : public Spec,
     const double elevationDeg;
 
     constexpr VerticalWindProfileUnit(std::chrono::system_clock::time_point time, double elevation)
+        noexcept(std::is_nothrow_default_constructible_v<Spec>)
         : std::array<std::optional<LinAlg::Vec3>, Spec::rangeGateCount>{}, at(time), elevationDeg(elevation) {}
     DISABLE_COPY_MOVE(VerticalWindProfileUnit)
 
@@ -128,7 +128,4 @@ struct VerticalWindProfileUnit : public Spec,
     { return Spec::rangeStartM * std::sin(elevationDeg * std::numbers::pi / 180.0); }
     [[nodiscard]] double heightStepM() const noexcept
     { return Spec::rangeStepM * std::sin(elevationDeg * std::numbers::pi / 180.0); }
-    [[nodiscard]] double heightAt(std::size_t i) const noexcept
-    { return heightStartM() + static_cast<double>(i) * heightStepM(); }
-
 };

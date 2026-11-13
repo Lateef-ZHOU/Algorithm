@@ -50,22 +50,25 @@ public:
     [[nodiscard]] auto end() const & { return this->cend(); }
     auto end() const && = delete;
 
-    // 与历史时间跨度相交时返回前值保持窗口：起点取最后一条 time <= from，没有前值则从首条开始。
-    // 终点包含 time <= to；空历史、无交集或反向窗口返回空。业务所需的完整覆盖由调用方判断。
+    // 先与历史首末时间求闭区间交集，再抽取前值保持窗口；空历史或交集为空时返回空。
+    // 包含交集起点的前值及不晚于交集终点的记录；业务所需的完整覆盖由调用方判断。
     // 借出的只读范围不复制元素；调用方须在修改/销毁历史前完成读取，异步使用需自行取得所有权。
     [[nodiscard]] auto extract(const std::chrono::system_clock::time_point from,
                                const std::chrono::system_clock::time_point to) const &
     {
         const auto first = begin(), last = end();
-        if (empty() || to < from || to < std::invoke(TimeOf, *first) || from > std::invoke(TimeOf, back()))
+        if (empty())
+            return std::ranges::subrange(first, first);
+        const auto windowFrom = std::max(from, std::invoke(TimeOf, *first));
+        const auto windowTo = std::min(to, std::invoke(TimeOf, back()));
+        if (windowFrom > windowTo)
             return std::ranges::subrange(first, first);
         const auto after = [&](const auto time) {
             return std::upper_bound(first, last, time, [](const auto at, const T &value) {
                 return at < std::invoke(TimeOf, value);
             });
         };
-        const auto start = after(from);
-        return std::ranges::subrange(start == first ? first : start - 1, after(to));
+        return std::ranges::subrange(after(windowFrom) - 1, after(windowTo));
     }
     auto extract(std::chrono::system_clock::time_point, std::chrono::system_clock::time_point) const && = delete;
 };

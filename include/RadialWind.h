@@ -5,7 +5,7 @@
 
 #include "GaussFit.h"
 #include "LinearArray.h"
-#include "Spectrum.h"
+#include "DAQChannelSpec.h"
 
 // ============================================================
 // RadialWind — 功率谱 → 逐距离门的径向风速 + CNR

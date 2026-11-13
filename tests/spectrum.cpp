@@ -1,5 +1,5 @@
 #include "RadialWind.h"
-#include "Spectrum.h"
+#include "DAQChannelSpec.h"
 
 #include <array>
 #include <cmath>

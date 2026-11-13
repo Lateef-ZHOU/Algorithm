@@ -4,7 +4,7 @@
 
 删除 `SpectrumLike` 概念及原头文件。`DAQChannelSpec` 独立放在 `DAQChannelSpec.h`，约束不带数据的静态规格：名称、距离门数量 `rangeGateCount`、每门频点数量 `frequencyBinCount`、两条轴、波长和零风速参考。尺寸和其他参数的编译期约束保持。
 
-`Spectrum<Spec>` 是带数据的模板类，继承符合 `DAQChannelSpec` 的规格，持有固定长度 `std::array<double, rangeGateCount * frequencyBinCount>`。距离门逐行、频点逐列，构造即零初始化；complete 表示存储形状完整，不表示采集已完成。大型谱应在堆上原地构造，避免大数组临时对象占用线程栈。
+`Spectrum<Spec>` 紧随 `DAQChannelSpec.h` 中的概念定义，不再单设 Spectrum.h。它是带数据的模板类，继承符合 `DAQChannelSpec` 的规格，持有固定长度 `std::array<double, rangeGateCount * frequencyBinCount>`。距离门逐行、频点逐列，构造即零初始化；complete 表示存储形状完整，不表示采集已完成。大型谱应在堆上原地构造，避免大数组临时对象占用线程栈。
 
 `RadialWind::Calc` 的静态入口只接受 `Spectrum<Spec>`，默认使用规格的波长和零风速参考，允许显式传入辅助换算参数。现有 DAQChannel 尚未迁移其二维传输对象，故保留明确接收 `LinearArray2D<double>` 的重载，两种入口共用算法实现。删除任意同形容器/视图的公开读取契约，不另建替代概念；具体视图方案之后另定。拟合、风速/CNR 公式、无效输入处理及 OpenMP 并行不变。
 

@@ -15,64 +15,6 @@
 #include "Matrix.h"
 #include "GimbalModel.h"
 
-// 绘图、QML 与异构通道保存列表的只读边界：保活原帧，借用其数组，不复制风矢量。
-// 视图只保存解释数组所需的时间/高度轴；反演结果本体仍是具体 Spec 的固定数组。
-struct WindProfileView
-{
-    struct Layers : std::span<const std::optional<LinAlg::Vec3>>
-    {
-        const double start, step;
-        Layers(std::span<const std::optional<LinAlg::Vec3>> values, double first, double spacing)
-            : std::span<const std::optional<LinAlg::Vec3>>(values), start(first), step(spacing) {}
-        DISABLE_COPY_MOVE(Layers)
-        [[nodiscard]] double positionAt(std::size_t i) const noexcept { return start + i * step; }
-        [[nodiscard]] bool hasValidAxis() const noexcept
-        { return std::isfinite(start) && std::isfinite(step) && step > 0.0; }
-    };
-    const std::chrono::system_clock::time_point at;
-    const Layers winds;
-    DISABLE_COPY_MOVE(WindProfileView)
-
-    template<ImmutableWallClockFrame Frame>
-    explicit WindProfileView(std::shared_ptr<const Frame> frame)
-        : at(frame->at), winds{frame->values(), frame->heightStartM(), frame->heightStepM()},
-          owner_(std::move(frame)) {}
-
-    [[nodiscard]] bool hasValidGrid() const
-    {
-        return !winds.empty() && winds.hasValidAxis() && std::isfinite(winds.positionAt(winds.size() - 1));
-    }
-
-    // 按均匀网格直接定位相邻样本，以 ENU 分量线性插值；覆盖外取端值。
-    // 空/非法网格、非有限查询或插值邻点缺测时返回 nullopt。
-    [[nodiscard]] std::optional<LinAlg::Vec3> windAt(const double heightM) const
-    {
-        if (!hasValidGrid() || !std::isfinite(heightM)) return std::nullopt;
-        if (heightM <= winds.start || winds.size() == 1) return winds.front();
-        if (heightM >= winds.positionAt(winds.size() - 1)) return winds.back();
-        const double position = (heightM - winds.start) / winds.step;
-        const auto low = static_cast<std::size_t>(position);
-        if (low >= winds.size() - 1) return winds.back(); // 端点附近可能舍入到末下标。
-        // 用同一高度映射识别节点，避免小数步长的反算舍入把精确落点误当作插值。
-        if (heightM == winds.positionAt(low)) return winds[low];
-        if (heightM == winds.positionAt(low + 1)) return winds[low + 1];
-        const double fraction = position - static_cast<double>(low);
-        if (!winds[low] || !winds[low + 1]) return std::nullopt;
-        return *winds[low] * (1.0 - fraction) + *winds[low + 1] * fraction;
-    }
-private:
-    const std::shared_ptr<const void> owner_;
-};
-
-using VerticalWindProfilePtr = std::shared_ptr<const WindProfileView>;
-
-// 只在统一消费边界调用；空份额仍为空，原帧由视图保活。
-template<ImmutableWallClockFrame Frame>
-[[nodiscard]] VerticalWindProfilePtr shareWindProfile(std::shared_ptr<const Frame> frame)
-{
-    return frame ? std::make_shared<const WindProfileView>(std::move(frame)) : nullptr;
-}
-
 // ============================================================
 // WindProfile — 多波束径向风反演风廓线
 //
@@ -86,7 +28,7 @@ namespace WindProfile
     // **一组反演用几束**——全栈唯一事实源。这个数同时被三处使用，三处必须一致，否则风廓线
     // 要么永远凑不齐、要么拿半组去反演：
     //   · 本文件 Calc 的下限（少于它，方位矩阵解不出三个风分量）；
-    //   · worker 的风廓线**环长**（HfnlWorker / LidarQWorker）；
+    //   · DAQDevice 的最近完成帧四束环长度；
     //   · 四轴计划的**束数**（CycleTask / SnakeTask 的固定束数），协程的同步位间隔正建立在两者相等上。
     // 它既是算法的下限，也是系统的选择（正好取下限）。要改成 6 束扫描，只改这一行。
     inline constexpr int kBeams = 4;
@@ -189,6 +131,4 @@ namespace WindProfile
     }
 } // namespace WindProfile
 
-static_assert(StationaryObject<WindProfileView>);
-static_assert(StationaryObject<WindProfileView::Layers>);
 static_assert(ValueObject<WindProfile::Input>);

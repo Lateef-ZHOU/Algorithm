@@ -56,17 +56,17 @@ int main()
     if (std::abs(first->heightStartM() - 15.0) > 1e-12
         || std::abs(first->heightStepM() - 7.5) > 1e-12) return 2;
     std::weak_ptr<const Frame> weak = first;
-    auto view = shareWindProfile(first);
-    if (view->winds.data() != data || view->at != at || view->winds.size() != 3) return 3;
+    auto view = first;
+    if (view->values().data() != data || view->at != at || view->values().size() != 3) return 3;
     WallClockHistory<std::shared_ptr<const Frame>, timeOf> history(1);
     history.append(first);
     first.reset();
     history.append(std::make_shared<const Frame>(at + std::chrono::seconds(1), 60.0));
-    if (weak.expired() || view->winds[0]->x() != 3 || history.back()->elevationDeg != 60) return 4;
+    if (weak.expired() || view->values()[0]->x() != 3 || history.back()->elevationDeg != 60) return 4;
     view.reset();
     if (!weak.expired()) return 5;
     if (history.extract(at, at + std::chrono::seconds(1)).size() != 1) return 6;
-    if (shareWindProfile(std::shared_ptr<const Frame>{})) return 7;
+    if (std::shared_ptr<const Frame>{}) return 7;
     auto source = std::make_unique<WindField::Frame>(at, 0, 1, std::vector<std::optional<LinAlg::Vec3>>{LinAlg::Vec3{1,2,3}});
     const auto *dynamicData = source->winds.data();
     auto target = std::move(source);

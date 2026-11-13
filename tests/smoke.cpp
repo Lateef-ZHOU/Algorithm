@@ -238,17 +238,17 @@ int main(int argc, char **argv)
     const WorldModel world(35.0, 60.0);
     const WorldPoseHistory history{{now, world}};
     if (history.front().first != now) return 2;
-    WallClockHistory<VerticalWindProfilePtr, [](const VerticalWindProfilePtr &profile) { return profile->at; }> history2(2);
-    auto column = shareWindProfile(std::shared_ptr<const WindField::Frame>(std::move(frameOwner)));
-    std::weak_ptr<const WindProfileView> old = column;
+    WallClockHistory<std::shared_ptr<const WindField::Frame>, [](const std::shared_ptr<const WindField::Frame> &profile) { return profile->at; }> history2(2);
+    auto column = std::shared_ptr<const WindField::Frame>(std::move(frameOwner));
+    std::weak_ptr<const WindField::Frame> old = column;
     history2.append(column);
     if (history2.at(0).get() != column.get()) return 3;
     column.reset();
-    history2.append(shareWindProfile(std::make_shared<const WindField::Frame>(
-        now + std::chrono::seconds(1), 40.0, 10.0, std::vector<std::optional<LinAlg::Vec3>>{LinAlg::Vec3{1, 0, 0}})));
+    history2.append(std::make_shared<const WindField::Frame>(
+        now + std::chrono::seconds(1), 40.0, 10.0, std::vector<std::optional<LinAlg::Vec3>>{LinAlg::Vec3{1, 0, 0}}));
     if (history2.size() != 2 || old.expired()) return 4;
-    history2.append(shareWindProfile(std::make_shared<const WindField::Frame>(
-        now + std::chrono::seconds(2), 50.0, 10.0, std::vector<std::optional<LinAlg::Vec3>>{LinAlg::Vec3{2, 0, 0}})));
+    history2.append(std::make_shared<const WindField::Frame>(
+        now + std::chrono::seconds(2), 50.0, 10.0, std::vector<std::optional<LinAlg::Vec3>>{LinAlg::Vec3{2, 0, 0}}));
     if (history2.size() != 2 || !old.expired() || history2.at(0)->winds.positionAt(0) != 40
         || history2.back()->winds.positionAt(0) != 50) return 5;
     const LinearArray<double> axis(10, 15, {0, 0, 0, 0});
@@ -258,14 +258,14 @@ int main(int argc, char **argv)
     for (int i = 0; i < 4; ++i)
         beams[i] = {WorldModel(90.0 * i, 30.0), std::make_shared<const LinearArray<double>>(0.0, 15.0, std::vector<double>{1.0, 2.0, 3.0})};
     // 30° 仰角：高度 = 斜距 / 2；起点 0、门距 15 m。
-    const auto column3 = shareWindProfile(WindProfile::Calc<ProfileSpec<3>>(beams, now));
-    if (!column3 || column3->at != now || column3->winds.start != 0 || std::abs(column3->winds.positionAt(2) - 15) > 1e-9
-        || std::abs(column3->winds[2]->z() - 6) > 1e-9) return 7;
+    const auto column3 = WindProfile::Calc<ProfileSpec<3>>(beams, now);
+    if (!column3 || column3->at != now || column3->heightStartM() != 0 || std::abs((column3->heightStartM() + 2 * column3->heightStepM()) - 15) > 1e-9
+        || std::abs(column3->values()[2]->z() - 6) > 1e-9) return 7;
     // 各束斜距网格不一致或门距非正：不反演。
     beams[3].ws = std::make_shared<const LinearArray<double>>(0, 30, std::vector<double>{1, 2, 3});
-    if (shareWindProfile(WindProfile::Calc<ProfileSpec<3>>(beams, now))) return 8;
+    if (WindProfile::Calc<ProfileSpec<3>>(beams, now)) return 8;
     for (auto &beam : beams) beam.ws = std::make_shared<const LinearArray<double>>(0, 0, std::vector<double>{1, 2, 3});
-    if (shareWindProfile(WindProfile::Calc<ProfileSpec<3>>(beams, now))) return 9;
+    if (WindProfile::Calc<ProfileSpec<3>>(beams, now)) return 9;
     // 二维谱 → 径向风：两门、九个频点，列轴 10 MHz 起、步长 2 MHz；峰在第 4 列（18 MHz）。
     std::vector<double> values;
     for (int gate = 0; gate < 2; ++gate)
@@ -346,8 +346,8 @@ int main(int argc, char **argv)
     for (int i = 0; i < 4; ++i)
         beams[i] = {WorldModel(90.0 * i, 30.0), std::make_shared<const LinearArray<double>>(0, 15, std::vector<double>{0, 0})};
     beams[0].ws = std::make_shared<const LinearArray<double>>(0, 15, std::vector<double>{0, std::numeric_limits<double>::quiet_NaN()});
-    const auto missingLayer = shareWindProfile(WindProfile::Calc<ProfileSpec<2>>(beams, now));
-    if (!missingLayer || !missingLayer->winds[0] || !zero(*missingLayer->winds[0]) || missingLayer->winds[1]) return 26;
+    const auto missingLayer = WindProfile::Calc<ProfileSpec<2>>(beams, now);
+    if (!missingLayer || !missingLayer->values()[0] || !zero(*missingLayer->values()[0]) || missingLayer->values()[1]) return 26;
     if (!std::isnan(LidarForward::radialWind(hole, WorldModel(0, 90), 10, 10, 0))) return 27;
     // 旋转求逆保留 SO3 类型，通用矩阵求逆仍返回 optional。
     const auto rotation = SO3::exp(LinAlg::Vec3(0.2, -0.3, 0.4));

@@ -1,3 +1,7 @@
+## 2026-11-14 风廓线原帧直接传输（用户定）
+
+删除 WindProfileView、VerticalWindProfilePtr 和 shareWindProfile。WindProfile::Calc<Spec> 的只读 VerticalWindProfileUnit<Spec> 原帧直接交给 DAQ、绘图和保存；不另建数据包装或复制风矢量。仿真仍使用 WindField::Frame。四束输入、反演算法、缺测与静风语义保持。Windows/MSVC Release 构建和公开头编译通过，CTest 6/6。 本轮不推送。
+
 ## 2026-11-13 风廓线接口整理（用户定）
 
 删除仅测试使用的 heightAt，保留高度起点和步进接口，测试直接验证二者。VerticalWindProfileUnit 构造函数按 Spec 的默认构造补条件 noexcept，与 Spectrum、RadialWind 一致；清理无用的 <utility>。数据布局、四束历史和算法不变。

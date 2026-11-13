@@ -15,7 +15,7 @@
 //   GaussFit fit(spectrum.row(row));
 //   fit.params.x0 ...
 // 实现：公开 ctor 在初始化列表里调静态 fit() 直接初始化 const 成员（const 成员只能初始化列表
-// 赋值，静态函数入列表合法）。由 RadialWind::Calc 逐行（每个距离门一条谱）调用。
+// 赋值，静态函数入列表合法）。由 RadialWindCalculation::Calc 逐行（每个距离门一条谱）调用。
 //
 // 成员函数都在类内定义（header-only，单文件）。
 // ============================================================

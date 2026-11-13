@@ -93,6 +93,28 @@ static_assert(Spectrum<ChannelSpec>{}.row(2).empty());
 static_assert(Spectrum<ChannelSpec>{}.row(std::numeric_limits<std::size_t>::max()).empty());
 static_assert(noexcept(Spectrum<ChannelSpec>{}.row(0)));
 
+// 径向风只存每门一个值，轴和尺寸来自同一份静态规格。
+static_assert(std::derived_from<RadialWind<ChannelSpec>, ChannelSpec>);
+static_assert(std::is_base_of_v<std::array<double, 2>, RadialWind<ChannelSpec>>);
+static_assert(!std::is_convertible_v<RadialWind<ChannelSpec>*, std::array<double, 2>*>);
+static_assert(sizeof(RadialWind<ChannelSpec>) == sizeof(std::array<double, 2>));
+static_assert(std::same_as<decltype(std::declval<RadialWind<ChannelSpec>&>()[0]), double&>);
+static_assert(std::same_as<decltype(std::declval<const RadialWind<ChannelSpec>&>()[0]), const double&>);
+static_assert(!HasCompletion<RadialWind<ChannelSpec>> && !HasAxisAliases<RadialWind<ChannelSpec>>);
+static_assert(!HasValues<RadialWind<ChannelSpec>> && !HasAxisValidation<RadialWind<ChannelSpec>>);
+template<class S> concept CanMakeRadialWind = requires { typename RadialWind<S>; };
+static_assert(!CanMakeRadialWind<NoRangeGates> && !CanMakeRadialWind<RuntimeRangeGateCount>);
+static_assert(!CanMakeRadialWind<RangeStep<3>>);
+static_assert([] {
+    RadialWind<ChannelSpec> wind;
+    if (wind[0] != 0 || wind[1] != 0) return false;
+    wind[0] = -3.5;
+    wind[1] = 8.0;
+    auto copy = wind;
+    copy[0] = 1.0;
+    return wind[0] == -3.5 && copy[0] == 1.0 && copy[1] == 8.0;
+}());
+
 // 公开计算入口只接受静态 Spectrum 或现有二维传输类型，不再按结构接收任意对象。
 struct UnrelatedSpectrum
 {
@@ -107,12 +129,12 @@ struct UnrelatedSpectrum
     }
 };
 template<class T>
-concept CanCalculate = requires(const T &value) { RadialWind::Calc(value, 0.775, 18.0); };
+concept CanCalculate = requires(const T &value) { RadialWindCalculation::Calc(value, 0.775, 18.0); };
 static_assert(CanCalculate<Spectrum<ChannelSpec>> && CanCalculate<LinearArray2D<double>>);
 static_assert(!CanCalculate<UnrelatedSpectrum> && !CanCalculate<LinearArray2D<float>>);
 static_assert(!CanCalculate<std::array<double, 34>> && !CanCalculate<std::span<const double>>);
 
-bool same(const RadialWind::Result &a, const RadialWind::Result &b)
+bool same(const RadialWindCalculation::Result &a, const RadialWindCalculation::Result &b)
 {
     return a.ws.sameAxis(b.ws) && a.cnr.sameAxis(b.cnr)
         && static_cast<const std::vector<double>&>(a.ws) == static_cast<const std::vector<double>&>(b.ws)
@@ -133,11 +155,11 @@ int main()
     const auto original = fixed;
     const LinearArray2D<double> owned(fixed.rangeGateCount, fixed.frequencyBinCount, fixed.rangeStartM, fixed.rangeStepM,
         fixed.frequencyStartMHz, fixed.frequencyStepMHz, {fixed.row(0).data(), fixed.row(0).data() + fixed.rangeGateCount * fixed.frequencyBinCount});
-    const auto baseline = RadialWind::Calc(owned, 0.775, 18.0);
-    if (!same(baseline, RadialWind::Calc(fixed))) return 7;
-    if (!same(RadialWind::Calc(owned, 0.8, 16.0), RadialWind::Calc(fixed, 0.8, 16.0))) return 8;
+    const auto baseline = RadialWindCalculation::Calc(owned, 0.775, 18.0);
+    if (!same(baseline, RadialWindCalculation::Calc(fixed))) return 7;
+    if (!same(RadialWindCalculation::Calc(owned, 0.8, 16.0), RadialWindCalculation::Calc(fixed, 0.8, 16.0))) return 8;
     if (fixed.row(1).data() != fixed.row(0).data() + ChannelSpec::frequencyBinCount) return 9;
-    if (!same(baseline, RadialWind::Calc(fixed, 0.775, 18.0))) return 1;
+    if (!same(baseline, RadialWindCalculation::Calc(fixed, 0.775, 18.0))) return 1;
     for (int i = 0; i < fixed.rangeGateCount * fixed.frequencyBinCount; ++i)
         if (fixed[i] != original[i]) return 2;
     for (int gate = 0; gate < fixed.rangeGateCount; ++gate)
@@ -151,11 +173,11 @@ int main()
     // 无效输入仍返回空产物，不进入行读取。
     auto shortFrame = owned;
     shortFrame.pop_back();
-    if (!RadialWind::Calc(shortFrame, 0.775, 18).ws.empty()) return 4;
+    if (!RadialWindCalculation::Calc(shortFrame, 0.775, 18).ws.empty()) return 4;
     auto invalid = owned;
     invalid.rowStep = 0;
-    if (!RadialWind::Calc(invalid, 0.775, 18).ws.empty()) return 5;
+    if (!RadialWindCalculation::Calc(invalid, 0.775, 18).ws.empty()) return 5;
     const LinearArray2D<double> narrow(2, 1, 30, 15, 10, 2, {1, 2});
-    if (!RadialWind::Calc(narrow, 0.775, 18).ws.empty()) return 6;
+    if (!RadialWindCalculation::Calc(narrow, 0.775, 18).ws.empty()) return 6;
     std::puts("Spectrum: static configuration, existing transport and explicit input checks passed");
 }

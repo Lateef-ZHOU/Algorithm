@@ -264,15 +264,15 @@ int main(int argc, char **argv)
             values.push_back(1.0 + 100.0 * std::exp(-(bin - 4.0) * (bin - 4.0) / 2.0));
     const LinearArray2D<double> spectrum(2, 9, 30.0, 15.0, 10.0, 2.0, values);
     if (!spectrum.complete() || spectrum.columnPosition(8) != 26.0 || spectrum.row(1).size() != 9) return 10;
-    const auto calm = RadialWind::Calc(spectrum, 0.775, 18.0);
+    const auto calm = RadialWindCalculation::Calc(spectrum, 0.775, 18.0);
     if (calm.ws.size() != 2 || calm.ws.start != 30.0 || calm.ws.step != 15.0 || !calm.cnr.sameAxis(calm.ws)
         || std::abs(calm.ws[0]) > 0.01) return 11;
-    const auto shifted = RadialWind::Calc(spectrum, 0.775, 16.0);
+    const auto shifted = RadialWindCalculation::Calc(spectrum, 0.775, 16.0);
     if (std::abs(shifted.ws[1] - 2.0 * 0.775) > 0.01) return 12;
     // 参考频率在不在频带内是硬件配置的事，算法照常换算。
-    const auto outOfBand = RadialWind::Calc(spectrum, 0.775, 80.0);
+    const auto outOfBand = RadialWindCalculation::Calc(spectrum, 0.775, 80.0);
     if (std::abs(outOfBand.ws[0] - (18.0 - 80.0) * 0.775) > 0.01 || outOfBand.cnr[0] != calm.cnr[0]) return 13;
-    if (!RadialWind::Calc(LinearArray2D<double>(2, 9, 0, 15, 10, 2, {1, 2}), 0.775, 18).ws.empty()) return 14;
+    if (!RadialWindCalculation::Calc(LinearArray2D<double>(2, 9, 0, 15, 10, 2, {1, 2}), 0.775, 18).ws.empty()) return 14;
     // 向量只存分量；有效静风与缺测由 optional 区分。
     const auto zero = [](const LinAlg::Vec3 &v) { return v.x() == 0 && v.y() == 0 && v.z() == 0; };
     static_assert(sizeof(LinAlg::Vec3) == sizeof(std::array<double, 3>));

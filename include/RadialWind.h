@@ -8,7 +8,7 @@
 #include "DAQChannelSpec.h"
 
 // ============================================================
-// RadialWind — 功率谱 → 逐距离门的径向风速 + CNR
+// RadialWindCalculation — 功率谱 → 逐距离门的径向风速 + CNR
 //
 // 一帧谱是 rows × cols 的行主序矩阵（**row = 距离门、col = 频率 bin**）：每一行是该门上的
 // 一条频谱，高斯拟合出峰位 x0（bin）即多普勒频移，线性换算成径向风速；峰的能量与基线之比
@@ -18,7 +18,7 @@
 // 静态谱使用 Spectrum<Spec>；现有二维传输谱保留明确类型的入口，Qt 登记由调用边界负责。
 // 径向风产物暂保留 LinearArray，后续单独整理。
 // ============================================================
-namespace RadialWind
+namespace RadialWindCalculation
 {
 // 相干多普勒测风：径向风速 v = λ·f_D / 2，每 MHz 频移对应 λ/2 × 10⁶ m/s（λ 以米计；1550 nm → 0.775）。
 [[nodiscard]] constexpr double metersPerSecondPerMHz(const double wavelengthM) noexcept
@@ -69,7 +69,7 @@ calculate(const S &spectrum, const int rangeGateCount, const int frequencyBinCou
 // 静态功率谱默认使用通道规格的波长及零风速参考；调用方仍可显式给出换算参数。
 template<DAQChannelSpec Spec>
 [[nodiscard]] Result Calc(const Spectrum<Spec> &spectrum,
-                          const double metersPerSecondPerMHz = RadialWind::metersPerSecondPerMHz(Spec::wavelengthM),
+                          const double metersPerSecondPerMHz = RadialWindCalculation::metersPerSecondPerMHz(Spec::wavelengthM),
                           const double zeroWindMHz = Spec::zeroWindMHz)
 {
     return detail::calculate(spectrum, Spec::rangeGateCount, Spec::frequencyBinCount,
@@ -87,4 +87,4 @@ template<DAQChannelSpec Spec>
                              spectrum.rowStart, spectrum.rowStep, spectrum.columnStart, spectrum.columnStep,
                              metersPerSecondPerMHz, zeroWindMHz);
 }
-} // namespace RadialWind
+} // namespace RadialWindCalculation

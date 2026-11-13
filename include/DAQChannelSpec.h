@@ -49,6 +49,19 @@ concept DAQChannelSpec = std::is_empty_v<Spec> && requires
         / sizeof(double) / static_cast<std::size_t>(Spec::frequencyBinCount));
 };
 
+// 一帧径向风速：每个距离门一个 double（m/s），斜距轴直接取通道规格。
+// 固定数组零初始化；是否已得到测量结果由持有方判断，不在数组内维护完成状态。
+template<DAQChannelSpec Spec>
+class RadialWind : public Spec,
+                   private std::array<double, static_cast<std::size_t>(Spec::rangeGateCount)>
+{
+public:
+    constexpr RadialWind() noexcept(std::is_nothrow_default_constructible_v<Spec>)
+        : std::array<double, static_cast<std::size_t>(Spec::rangeGateCount)>{} {}
+
+    using std::array<double, static_cast<std::size_t>(Spec::rangeGateCount)>::operator[];
+};
+
 // 一帧功率谱：静态规格不占实例空间，唯一数据存储是固定长度 double 数组。
 // 按距离门逐行、频点逐列排列。凑帧进度属于 Collector，不由数组容量判断。
 // 构造即有完整的零初始化数组；大规格应由上层在堆上的收集实例中原地构造。

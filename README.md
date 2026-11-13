@@ -1,6 +1,6 @@
 # Algorithm
 
-## 静态功率谱（2026-11-13 用户定）
+## 静态功率谱与径向风（2026-11-13 用户定）
 
 删除 `SpectrumLike` 概念及原头文件。`DAQChannelSpec` 独立放在 `DAQChannelSpec.h`，约束不带数据的静态规格：名称、距离门数量 `rangeGateCount`、每门频点数量 `frequencyBinCount`、两条轴、波长和零风速参考。尺寸和其他参数必须为 const，并保持原有编译期求值约束；规格里的 static constexpr 已隐含 const。constexpr 不是可由 concept 匹配的类型限定符；现有约束检查只读性及常量表达式可用性，不能也不需要辨认声明是否写了 constexpr 关键字。测试逐项拒绝九个字段的运行期初始化 const 版本。
 
@@ -8,9 +8,11 @@
 
 `Spectrum<Spec>` 紧随 `DAQChannelSpec.h` 中的概念定义，不再单设 Spectrum.h。它是带数据的模板类，公开继承符合 `DAQChannelSpec` 的规格，私有继承固定长度 `std::array<double, rangeGateCount * frequencyBinCount>`，删除 values 成员。只开放数组下标读写和只读谱行；不公开底层数组转换。删除 rows/columns、rowStart/rowStep、columnStart/columnStep 的重复名称，静态谱直接读取规格的距离/频率字段。距离门逐行、频点逐列，构造即零初始化；不提供 complete，采集完成由 Collector 判断。row 下标超出距离门数量时返回空 span，在计算指针前检查范围，保留 constexpr/noexcept。大型谱应在堆上原地构造，避免大数组临时对象占用线程栈。
 
-`RadialWind::Calc` 的静态入口只接受 `Spectrum<Spec>`，默认使用规格的波长和零风速参考，允许显式传入辅助换算参数。现有 DAQChannel 尚未迁移其二维传输对象，故保留明确接收 `LinearArray2D<double>` 的重载，两种入口共用算法实现。删除任意同形容器/视图的公开读取契约，不另建替代概念；具体视图方案之后另定。拟合、风速/CNR 公式、无效输入处理及 OpenMP 并行不变。
+`RadialWindCalculation::Calc` 的静态入口只接受 `Spectrum<Spec>`，默认使用规格的波长和零风速参考，允许显式传入辅助换算参数。现有 DAQChannel 尚未迁移其二维传输对象，故保留明确接收 `LinearArray2D<double>` 的重载，两种入口共用算法实现。删除任意同形容器/视图的公开读取契约，不另建替代概念；具体视图方案之后另定。拟合、风速/CNR 公式、无效输入处理及 OpenMP 并行不变。
 
-后续待办：采集卡实际搭配的激光器不能由型号长期写死，波长及必要标定参数之后改由官邸持有、计算时交入。动态参数的持有位置、修改时机和保存元数据届时统一；本轮不新增设置或缓存。径向风和风廓线类型另行整理。
+新增 `RadialWind<Spec>`，与 Spectrum 同在 DAQChannelSpec.h：公开继承规格、私有继承 std::array<double, Spec::rangeGateCount>，每门一个风速值（m/s），零初始化，仅公开下标读写；无额外轴副本、完成位或动态分配。旧计算命名空间改为 RadialWindCalculation，避免与数据类型重名。本轮建立类型，现有 Calc 结果、CNR、风廓线与传输边界仍保留 LinearArray，算法不变。验证覆盖静态尺寸、私有数组继承、无额外存储、零初始化、下标读写、独立复制和非法规格拒绝。MSVC Release 增量构建及公开头编译通过；Algorithm 3/3、TaskCore 5/5、LidarQDevice 1/1、SimCardDevice 2/2 通过。
+
+后续待办：采集卡实际搭配的激光器不能由型号长期写死，波长及必要标定参数之后改由官邸持有、计算时交入。动态参数的持有位置、修改时机和保存元数据届时统一；本轮不新增设置或缓存。径向风计算产物接入与风廓线类型另行整理。
 
 验证：MSVC Release /W4 /WX 与公开头独立编译通过，Algorithm 3/3。保留静态规格、数组布局、默认/显式换算、输入不改写及无效谱检查，保留公开入口拒绝任意同形对象、裸 array/span 和 float 谱的断言；补齐数组私有继承、无额外实例存储、const/可写下标和重复接口已移除的断言。补齐首末有效谱行、首个越界下标及 size_t 最大值返回空视图的编译期验证。仅本地提交，未推送。
 
@@ -106,13 +108,13 @@ Mat3 本轮验证：MSVC Release /W4 /WX、公开头独立编译、Algorithm CTe
 
 Vec3 本轮验证：Windows / MSVC Release /W4 /WX 与公开头独立编译通过，Algorithm CTest 2/2（包含私有继承编译期约束、零初始化、有效性传播、复制赋值及向量运算）；下游设备/任务测试程序增量构建通过，`device_lifecycle` 1/1 通过。仅本地源码验证，未更新主程序固定依赖，未推送。
 
-2026-11-12 用户定：`GaussFit(const std::span<const double>&, int maxIter = 50, double tol = 1e-6)` 及内部算法步骤统一借用只读连续视图，长度由视图提供，不再接受裸指针加长度。支持 vector、array 和谱行子视图，构造期同步完成拟合，只保存结果；调用方须保证输入在调用期间有效。`RadialWind::Calc` 直接传 `spectrum.row(row)`，不复制谱行，不要求长度在编译期确定。GaussFit 头文件只依赖标准库，拟合公式、迭代与初值规则保持。
+2026-11-12 用户定：`GaussFit(const std::span<const double>&, int maxIter = 50, double tol = 1e-6)` 及内部算法步骤统一借用只读连续视图，长度由视图提供，不再接受裸指针加长度。支持 vector、array 和谱行子视图，构造期同步完成拟合，只保存结果；调用方须保证输入在调用期间有效。`RadialWindCalculation::Calc` 直接传 `spectrum.row(row)`，不复制谱行，不要求长度在编译期确定。GaussFit 头文件只依赖标准库，拟合公式、迭代与初值规则保持。
 
 本轮验证：Windows / MSVC / Qt 6.11.2，`build-1110` Release /W4 /WX、公开头独立编译与 CTest 2/2 通过；独立 GaussFit 测试不链接 Qt/OpenMP，覆盖 array、vector、子视图、临时容器、空输入及短谱。主程序 `build/virtual-lifecycle` 使用本地 Algorithm 源码，增量构建及仿真/采集/取消链测试 8/8 通过。未更新主程序远端固定依赖，未推送。
 
-2026-11-10 用户定（二维线性数组）：新增 `LinearArray2D<T>`（继承 std::vector<T> 的行主序长扁平数组，带 rows/columns 与行、列两条轴的起点和步长；`rowPosition`、`columnPosition`、`row`、`sameAxes`、`axes`、`complete`、`hasValidAxes`）。`RadialWind::Calc(spectrum, metersPerSecondPerMHz, zeroWindMHz)` 直接收二维功率谱（列轴为频率 MHz），返回轴取行轴（斜距）的 `LinearArray` 风速与 CNR；带内判据为 `RadialWind::inBand`。
+2026-11-10 用户定（二维线性数组）：新增 `LinearArray2D<T>`（继承 std::vector<T> 的行主序长扁平数组，带 rows/columns 与行、列两条轴的起点和步长；`rowPosition`、`columnPosition`、`row`、`sameAxes`、`axes`、`complete`、`hasValidAxes`）。`RadialWindCalculation::Calc(spectrum, metersPerSecondPerMHz, zeroWindMHz)` 直接收二维功率谱（列轴为频率 MHz），返回轴取行轴（斜距）的 `LinearArray` 风速与 CNR；带内判据为 `RadialWindCalculation::inBand`。
 
-2026-11-10 用户定（波长与抽稀）：新增 `RadialWind::metersPerSecondPerMHz(λ) = λ/2 × 10⁶`（相干多普勒 v = λ·f_D/2，1550 nm → 0.775 m/s/MHz）。
+2026-11-10 用户定（波长与抽稀）：新增 `RadialWindCalculation::metersPerSecondPerMHz(λ) = λ/2 × 10⁶`（相干多普勒 v = λ·f_D/2，1550 nm → 0.775 m/s/MHz）。
 
 几何换算、径向风与风廓线反演、风场和谱合成的数学工具。Windows / Linux，C++20，CMake ≥ 3.28。
 
@@ -155,7 +157,7 @@ target_link_libraries(my_app PRIVATE Lidar::Algorithm)
 
 - `VerticalWindProfileUnit{at, LinearArray<Vec3> winds}`：第 i 层高度 = `winds.positionAt(i)`；`VerticalWindProfileHistory` 为定长整帧环。
 - `WindProfile::Input{dir, LinearArray<double> ws}`：`ws` 的轴是斜距。`Calc(beams, at)` 要求各束同一斜距网格，高度起点与层距 = 斜距起点与门距 × sin(平均仰角)。
-- `RadialWind::Result` 为逐门 `std::vector<double>`，距离轴由调用方的通道规格给出。
+- `RadialWindCalculation::Result` 为逐门 `std::vector<double>`，距离轴由调用方的通道规格给出。
 - 斜距约定：起点由各卡通道规格显式给出（现有各卡第 0 门在 0 m）；`LidarForward::Detector` 只有门起点与门距两个数，就地按 起点 + k·门距 计算。`RangeGate.h` 已删除。
 
 2026-11-10 验证：Windows / MSVC / Qt 6.11.2，build-1110 Release /W4 /WX 零诊断、公开头独立编译、CTest 1/1。

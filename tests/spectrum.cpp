@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdio>
 #include <numbers>
+#include <limits>
 #include <span>
 #include <vector>
 #include <utility>
@@ -45,6 +46,32 @@ static_assert(DAQChannelSpec<ChannelSpec>);
 static_assert(!DAQChannelSpec<WithState> && !DAQChannelSpec<RuntimeWavelength>);
 static_assert(!DAQChannelSpec<RuntimeRangeGateCount> && !DAQChannelSpec<NoRangeGates>);
 static_assert(!DAQChannelSpec<NegativeRangeGateCount> && !DAQChannelSpec<LargeSize>);
+// 四个轴参数在实例化时拒绝 NaN/无穷；步长另外拒绝零及负数。
+inline constexpr std::array invalidAxes{
+    std::numeric_limits<double>::infinity(), -std::numeric_limits<double>::infinity(),
+    std::numeric_limits<double>::quiet_NaN(), 0.0, -0.0, -1.0};
+template<int I> struct RangeStart : ChannelSpec { static constexpr double rangeStartM = invalidAxes[I]; };
+template<int I> struct RangeStep : ChannelSpec { static constexpr double rangeStepM = invalidAxes[I]; };
+template<int I> struct FrequencyStart : ChannelSpec { static constexpr double frequencyStartMHz = invalidAxes[I]; };
+template<int I> struct FrequencyStep : ChannelSpec { static constexpr double frequencyStepMHz = invalidAxes[I]; };
+static_assert(!DAQChannelSpec<RangeStart<0>> && !DAQChannelSpec<RangeStart<1>> && !DAQChannelSpec<RangeStart<2>>);
+static_assert(!DAQChannelSpec<FrequencyStart<0>> && !DAQChannelSpec<FrequencyStart<1>> && !DAQChannelSpec<FrequencyStart<2>>);
+static_assert(!DAQChannelSpec<RangeStep<0>> && !DAQChannelSpec<RangeStep<1>> && !DAQChannelSpec<RangeStep<2>>
+    && !DAQChannelSpec<RangeStep<3>> && !DAQChannelSpec<RangeStep<4>> && !DAQChannelSpec<RangeStep<5>>);
+static_assert(!DAQChannelSpec<FrequencyStep<0>> && !DAQChannelSpec<FrequencyStep<1>> && !DAQChannelSpec<FrequencyStep<2>>
+    && !DAQChannelSpec<FrequencyStep<3>> && !DAQChannelSpec<FrequencyStep<4>> && !DAQChannelSpec<FrequencyStep<5>>);
+static_assert(DAQChannelSpec<RangeStart<3>> && DAQChannelSpec<RangeStart<5>>);
+static_assert(DAQChannelSpec<FrequencyStart<3>> && DAQChannelSpec<FrequencyStart<5>>);
+struct FiniteBounds : ChannelSpec
+{
+    static constexpr double rangeStartM = std::numeric_limits<double>::lowest();
+    static constexpr double frequencyStartMHz = std::numeric_limits<double>::max();
+    static constexpr double rangeStepM = std::numeric_limits<double>::denorm_min();
+    static constexpr double frequencyStepMHz = std::numeric_limits<double>::max();
+};
+static_assert(DAQChannelSpec<FiniteBounds>);
+template<class T> concept HasAxisValidation = requires(const T &s) { s.hasValidAxes(); };
+static_assert(!HasAxisValidation<Spectrum<ChannelSpec>>);
 static_assert(std::is_base_of_v<std::array<double, 34>, Spectrum<ChannelSpec>>);
 static_assert(!std::is_convertible_v<Spectrum<ChannelSpec>*, std::array<double, 34>*>);
 static_assert(std::same_as<decltype(std::declval<Spectrum<ChannelSpec>&>()[0]), double&>);

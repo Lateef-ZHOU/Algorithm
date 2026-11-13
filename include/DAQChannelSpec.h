@@ -1,7 +1,6 @@
 #pragma once
 
 #include <array>
-#include <cmath>
 #include <concepts>
 #include <cstddef>
 #include <span>
@@ -10,7 +9,7 @@
 
 // 一路采集通道的型号规格，不带帧数据或实例状态。所有参数须为 const，且可在编译期读取。
 // 当前固定波长及零风速参考沿用型号现值；以后动态配置在计算边界调整，不在此复制运行状态。
-// 不在概念中替硬件验证参考频率的物理含义；包括缺测值在内的数值语义沿用调用方契约。
+// 两条轴的起点必须有限，步长必须有限且为正；不替硬件验证波长或零风速参考的物理含义。
 template<class Spec>
 concept DAQChannelSpec = std::is_empty_v<Spec> && requires
 {
@@ -36,10 +35,15 @@ concept DAQChannelSpec = std::is_empty_v<Spec> && requires
     typename std::bool_constant<(Spec::name != nullptr)>;
     typename std::bool_constant<(Spec::wavelengthM > 0)>;
     typename std::bool_constant<(Spec::zeroWindMHz > 0)>;
-    typename std::bool_constant<(Spec::rangeStartM > 0)>;
-    typename std::bool_constant<(Spec::rangeStepM > 0)>;
-    typename std::bool_constant<(Spec::frequencyStartMHz > 0)>;
-    typename std::bool_constant<(Spec::frequencyStepMHz > 0)>;
+    // C++20 用有限上下界比较，避免依赖 C++23 才保证 constexpr 的 std::isfinite。
+    { std::bool_constant<(Spec::rangeStartM >= std::numeric_limits<double>::lowest()
+        && Spec::rangeStartM <= std::numeric_limits<double>::max())>{} } -> std::same_as<std::true_type>;
+    { std::bool_constant<(Spec::frequencyStartMHz >= std::numeric_limits<double>::lowest()
+        && Spec::frequencyStartMHz <= std::numeric_limits<double>::max())>{} } -> std::same_as<std::true_type>;
+    { std::bool_constant<(Spec::rangeStepM > 0.0
+        && Spec::rangeStepM <= std::numeric_limits<double>::max())>{} } -> std::same_as<std::true_type>;
+    { std::bool_constant<(Spec::frequencyStepMHz > 0.0
+        && Spec::frequencyStepMHz <= std::numeric_limits<double>::max())>{} } -> std::same_as<std::true_type>;
     requires (Spec::rangeGateCount > 0 && Spec::frequencyBinCount > 0);
     requires (static_cast<std::size_t>(Spec::rangeGateCount) <= std::numeric_limits<std::size_t>::max()
         / sizeof(double) / static_cast<std::size_t>(Spec::frequencyBinCount));
@@ -59,11 +63,6 @@ public:
     using std::array<double, static_cast<std::size_t>(Spec::rangeGateCount) * Spec::frequencyBinCount>::operator[];
 
     [[nodiscard]] constexpr bool complete() const noexcept { return true; }
-    [[nodiscard]] bool hasValidAxes() const noexcept
-    {
-        return std::isfinite(Spec::rangeStartM) && std::isfinite(Spec::rangeStepM) && Spec::rangeStepM > 0.0
-            && std::isfinite(Spec::frequencyStartMHz) && std::isfinite(Spec::frequencyStepMHz) && Spec::frequencyStepMHz > 0.0;
-    }
     [[nodiscard]] constexpr std::span<const double> row(const std::size_t index) const noexcept
     {
         return {this->data() + index * static_cast<std::size_t>(Spec::frequencyBinCount),

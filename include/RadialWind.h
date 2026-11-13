@@ -34,7 +34,7 @@ struct Result
 };
 
 // spectrum 行 = 距离门、列 = 频点（列轴单位 MHz）。峰位按列轴换成频率，减零风速参考后乘 λ/2 系数得风速。
-// 网格不完整或轴无效时返回空数组。
+// 静态谱在概念中约束轴；动态谱入口拒绝不完整网格或无效轴，频点不足两点时均返回空数组。
 // 两个明确类型的公开入口共用计算实现，不开放任意容器读取契约。
 namespace detail
 {
@@ -45,7 +45,7 @@ calculate(const S &spectrum, const int rangeGateCount, const int frequencyBinCou
           const double frequencyStartMHz, const double frequencyStepMHz,
           const double metersPerSecondPerMHz, const double zeroWindMHz)
 {
-    if (!spectrum.complete() || !spectrum.hasValidAxes() || frequencyBinCount < 2)
+    if (frequencyBinCount < 2)
         return {};
     const double slope = frequencyStepMHz * metersPerSecondPerMHz;
     const double intercept = (frequencyStartMHz - zeroWindMHz) * metersPerSecondPerMHz;
@@ -81,6 +81,8 @@ template<DAQChannelSpec Spec>
 [[nodiscard]] inline Result Calc(const LinearArray2D<double> &spectrum,
                                  const double metersPerSecondPerMHz, const double zeroWindMHz)
 {
+    if (!spectrum.complete() || !spectrum.hasValidAxes())
+        return {};
     return detail::calculate(spectrum, spectrum.rows, spectrum.columns,
                              spectrum.rowStart, spectrum.rowStep, spectrum.columnStart, spectrum.columnStep,
                              metersPerSecondPerMHz, zeroWindMHz);

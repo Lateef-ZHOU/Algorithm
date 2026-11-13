@@ -1,3 +1,9 @@
+## 2026-11-14：族算法归入 FamilyCore（用户定）
+
+本库现仅保留 Matrix、SO3、GaussFit、LinearArray、WallClockHistory 和 ObjectPolicy。DAQChannelSpec、RadialWind、WindProfile 移入 FamilyCore 的 DAQFamily；GimbalModel、SiteCalibration 移入 GMBFamily；LidarForward 移入 SimCardDevice。删除旧头，不提供转发入口。
+
+CMake 不再查找或链接 Qt/OpenMP。族测试随实现迁移，Qt 元类型检查放在 FamilyCore 的 Qt 边界测试。通用数学、历史抽取、四束历史与数值算法不变。Windows/MSVC 独立新目录 build-core 的公开头构建与 CTest 4/4 通过。GitHub 工作流同步去掉 Qt 安装；本轮未执行线上或 Linux 检查，不推送。
+
 ## 2026-11-14：删除 WindField.h（用户定）
 
 Windows/MSVC Release 与公开头编译通过，CTest 6/6。
@@ -179,27 +185,25 @@ Vec3 本轮验证：Windows / MSVC Release /W4 /WX 与公开头独立编译通�
 
 2026-11-10 用户定（波长与抽稀）：新增 `RadialWindCalculation::metersPerSecondPerMHz(λ) = λ/2 × 10⁶`（相干多普勒 v = λ·f_D/2，1550 nm → 0.775 m/s/MHz）。
 
-几何换算、径向风与风廓线反演、风场和谱合成的数学工具。Windows / Linux，C++20，CMake ≥ 3.28。
+通用矩阵与旋转、Gaussian 拟合、线性数组、对象操作约束及墙钟历史容器。Windows / Linux，C++20，CMake ≥ 3.28。族模型、族算法及仿真前向模型的现行归属见页首迁移说明；带日期的旧记录仅保留历史依据。
 
 ## 边界与依赖
 
-- Qt ≥ 6.8.3；Qt 由使用环境提供，不在仓库中打包。
 - 上游：无其他项目模块。已有同名 CMake 目标时复用；否则 FetchContent 拉取固定完整提交。
 - 本仓库不依赖 LiDAR_DataACQ 源码、应用目录或设备型号；不包含第三方二进制。
-- 构建依赖 Qt Core、OpenMP 和 Boost.CircularBuffer ≥ 1.88；不依赖设备、QML 或图表。墙钟历史头只依赖标准库和 Boost，时间使用标准 system_clock::time_point。Boost 优先复用宿主目标或安装包，否则按固定散列下载 1.88 归档。
+- 仅依赖标准库和 Boost.CircularBuffer ≥ 1.88，不查找或链接 Qt、OpenMP、设备族或图表。时间使用标准 system_clock::time_point。Boost 优先复用宿主目标或安装包，否则按固定散列下载 1.88 归档。
 
 ## 独立构建和验证
 
-安装对应 Qt 开发包，然后执行（将路径替换为本机 Qt 前缀）：
+安装 C++20 编译器与 CMake 后执行：
 
 ```sh
-cmake -S . -B build -DCMAKE_PREFIX_PATH=/path/to/Qt/6.8.3/platform -DCMAKE_BUILD_TYPE=Release
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --config Release --parallel 2
 ctest --test-dir build -C Release --output-on-failure
 ```
 
-Windows 在安装 MSVC 的环境运行以上命令，Qt 选择对应 MSVC 构建；Linux 使用 GCC 与 OpenMP 开发环境。
-测试逐个独立编译公开头、拒绝意外加载 GUI/QML，并运行契约检查。GitHub Actions 在 Windows/Linux 使用 Qt 6.11.2 验证；最低版本声明与最新验证版本是不同概念。
+Windows 使用 MSVC，Linux 使用支持 C++20 的编译器。测试逐个独立编译公开头，并拒绝意外加载 Qt Core、FamilyCore、DeviceCore 或 OpenMP。GitHub Actions 的 Windows/Linux 工作流不再安装 Qt。
 
 ## 接入应用
 
@@ -214,14 +218,12 @@ target_link_libraries(my_app PRIVATE Lidar::Algorithm)
 
 从仓库提交列表选择固定版本；示例占位值必须替换，不使用浮动分支保证可复现。多个模块共用已有上游目标，应用若需覆盖上游版本应先统一声明并创建它们。标准 `FETCHCONTENT_SOURCE_DIR_LIDAR_模块名`（模块名大写无分隔）可用于本地开发，发布验证应取消覆盖并实际拉取远端。
 
-## 线性数组与风廓线帧
+## 线性数组与历史容器
 
 `LinearArray<T>`（`LinearArray.h`）继承 `std::vector<T>`，另带 `start`、`step`：第 i 个元素位于 `positionAt(i) = start + i·step`；`hasValidAxis()` 要求两者有限且步长为正，`sameAxis()` 比较起点、步长与个数。凡是传达"等间隔位置 + 逐点数值"的签名都用它表达。
 
-- `VerticalWindProfileUnit<Spec>`：固定风矢量数组、const 时间和高度角；构建期间原地填充，完成后共享只读帧；`WindProfileView` 提供共享保活的只读消费视图，`WallClockHistory` 持有整帧份额。
-- `WindProfile::Input{dir, LinearSeriesPtr ws}`：`ws` 的轴是斜距。`Calc(beams, at)` 要求各束同一斜距网格，高度起点与层距 = 斜距起点与门距 × sin(平均仰角)。
-- `RadialWindCalculation::Result` 持有两份只读 `LinearSeriesPtr`，每份包含逐门数值和斜距轴，空结果以非空指针指向空数组表示。
-- 斜距约定：起点由各卡通道规格显式给出（现有各卡第 0 门在 0 m）；`LidarForward::Detector` 只有门起点与门距两个数，就地按 起点 + k·门距 计算。`RangeGate.h` 已删除。
+- `WallClockHistory` 持有带墙钟的元素或共享份额；抽取结果是只读借用范围，不额外保活，修改或销毁历史前须结束借用。
+- `VerticalWindProfileUnit`、风速与反演入口移入 FamilyCore；`LidarForward` 移入 SimCardDevice。它们的数组、轴和共享份额语义保持，不在本库保留转发头。
 
 2026-11-10 验证：Windows / MSVC / Qt 6.11.2，build-1110 Release /W4 /WX 零诊断、公开头独立编译、CTest 1/1。
 

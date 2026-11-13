@@ -75,8 +75,6 @@ struct LinearArray2D : std::vector<T>
         return rows == other.rows && columns == other.columns && rowStart == other.rowStart && rowStep == other.rowStep
                && columnStart == other.columnStart && columnStep == other.columnStep;
     }
-    // 只取网格（行列数与两条轴），不带元素。
-    [[nodiscard]] LinearArray2D axes() const { return LinearArray2D(rows, columns, rowStart, rowStep, columnStart, columnStep); }
     // 元素恰好填满 rows × columns。
     [[nodiscard]] bool complete() const
     {

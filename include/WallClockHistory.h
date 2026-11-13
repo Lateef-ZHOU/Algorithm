@@ -1,0 +1,60 @@
+#pragma once
+#include <algorithm>
+#include <chrono>
+#include <concepts>
+#include <cstddef>
+#include <functional>
+#include <ranges>
+#include <stdexcept>
+#include <type_traits>
+#include <utility>
+#include <boost/circular_buffer.hpp>
+
+// 时间提取器在编译期指定；元素可按值持有，也可持有只读整帧份额，不复制时间字段。
+template<class T, auto TimeOf>
+concept WallClockElement = requires(const T &value)
+{
+    requires std::same_as<std::remove_cvref_t<decltype(std::invoke(TimeOf, value))>,
+                          std::chrono::system_clock::time_point>;
+};
+
+// 按数量保留历史，满后覆盖最旧元素，不因墙钟跳变主动删除数据。
+// 元素及其时间在入环后须保持有效、只读；线程同步由持有方负责。
+template<class T, auto TimeOf> requires WallClockElement<T, TimeOf>
+class WallClockHistory : private boost::circular_buffer<T>
+{
+public:
+    explicit WallClockHistory(const std::size_t capacity) : boost::circular_buffer<T>(capacity)
+    {
+        if (capacity == 0) throw std::invalid_argument("History capacity must be positive.");
+    }
+    using boost::circular_buffer<T>::empty;
+    using boost::circular_buffer<T>::size;
+    using boost::circular_buffer<T>::capacity;
+
+    void append(T value) { this->push_back(std::move(value)); }
+    [[nodiscard]] const T &at(const std::size_t index) const { return boost::circular_buffer<T>::at(index); }
+    // back 要求历史非空；空历史由调用方决定返回什么业务值。
+    [[nodiscard]] const T &back() const { return boost::circular_buffer<T>::back(); }
+    [[nodiscard]] auto begin() const { return this->cbegin(); }
+    [[nodiscard]] auto end() const { return this->cend(); }
+
+    // 前值保持窗口：包含最后一条 time <= from 的记录，以及其后 time <= to 的记录。
+    // 缺少起点覆盖、反向窗口或历史乱序返回空；重复时间在起点选最后一条。
+    // 借出的只读范围不复制元素；调用方须在修改/销毁历史前完成读取，异步使用需自行取得所有权。
+    [[nodiscard]] auto extract(const std::chrono::system_clock::time_point from,
+                               const std::chrono::system_clock::time_point to) const
+    {
+        const auto first = begin(), last = end();
+        if (to < from || empty() || std::invoke(TimeOf, *first) > from
+            || !std::is_sorted(first, last, [](const T &a, const T &b) {
+                   return std::invoke(TimeOf, a) < std::invoke(TimeOf, b);
+               })) return std::ranges::subrange(first, first);
+        const auto after = [&](const auto time) {
+            return std::upper_bound(first, last, time, [](const auto at, const T &value) {
+                return at < std::invoke(TimeOf, value);
+            });
+        };
+        return std::ranges::subrange(after(from) - 1, after(to));
+    }
+};

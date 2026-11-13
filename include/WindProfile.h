@@ -3,11 +3,47 @@
 #include <numbers>
 #include <optional>
 #include <span>
-#include <QVector>
+#include <vector>
+#include <memory>
+#include <chrono>
+#include <cstddef>
 
 #include "LinearArray.h"
-#include "VerticalWindProfile.h"
+#include "Matrix.h"
 #include "GimbalModel.h"
+
+// 一个时刻的等高间隔风廓线：winds 的第 i 层位于高度 winds.positionAt(i)（米），ENU 为东、北、上（米/秒）。
+// 每层 optional 为空表示缺测，零向量表示有效静风。数组按值属于本帧；发布后通过 const 份额共享，不另存高度数组、风速或风向。
+struct VerticalWindProfileUnit
+{
+    std::chrono::system_clock::time_point at;
+    LinearArray<std::optional<LinAlg::Vec3>> winds;
+
+    [[nodiscard]] bool hasValidGrid() const
+    {
+        return !winds.empty() && winds.hasValidAxis() && std::isfinite(winds.positionAt(winds.size() - 1));
+    }
+
+    // 按均匀网格直接定位相邻样本，以 ENU 分量线性插值；覆盖外取端值。
+    // 空/非法网格、非有限查询或插值邻点缺测时返回 nullopt。
+    [[nodiscard]] std::optional<LinAlg::Vec3> windAt(const double heightM) const
+    {
+        if (!hasValidGrid() || !std::isfinite(heightM)) return std::nullopt;
+        if (heightM <= winds.start || winds.size() == 1) return winds.front();
+        if (heightM >= winds.positionAt(winds.size() - 1)) return winds.back();
+        const double position = (heightM - winds.start) / winds.step;
+        const auto low = static_cast<std::size_t>(position);
+        if (low >= winds.size() - 1) return winds.back(); // 端点附近可能舍入到末下标。
+        // 用同一高度映射识别节点，避免小数步长的反算舍入把精确落点误当作插值。
+        if (heightM == winds.positionAt(low)) return winds[low];
+        if (heightM == winds.positionAt(low + 1)) return winds[low + 1];
+        const double fraction = position - static_cast<double>(low);
+        if (!winds[low] || !winds[low + 1]) return std::nullopt;
+        return *winds[low] * (1.0 - fraction) + *winds[low + 1] * fraction;
+    }
+};
+
+using VerticalWindProfilePtr = std::shared_ptr<const VerticalWindProfileUnit>;
 
 // ============================================================
 // WindProfile — 多波束径向风反演风廓线
@@ -15,9 +51,7 @@
 // 一轮 ≥4 个不同方位的波束（各自世界系方位角/高度角 + 一列径向风速），最小二乘解出
 // 每个高度门的 ENU 向量 (u,v,w)，与起始高度、层间距一起交出。
 //
-// Input.ws 裸值自持（QVector 是 COW 值类，不套指针壳）。各 worker 把最近 kBeams 束
-// 存在定长环里，Calc 以 span **只看不拷**——每束带着一份 optional<WorldModel>（内含堆向量），
-// 先拷成一份 QVector<Input> 再算就是白搬。
+// Input 按值持有径向风和朝向；Calc 借用调用方已准备的波束列表，不另存历史。
 // ============================================================
 namespace WindProfile
 {
@@ -42,7 +76,7 @@ namespace WindProfile
     namespace detail {
     template<class MakeFrame>
     [[nodiscard]] auto solve(std::span<const Input> beams, MakeFrame makeFrame)
-        -> decltype(makeFrame(beams[0].ws, 0.0, qsizetype{}))
+        -> decltype(makeFrame(beams[0].ws, 0.0, std::size_t{}))
     {
         const int N = static_cast<int>(beams.size());
         if (N < kBeams) return {};
@@ -52,7 +86,7 @@ namespace WindProfile
         constexpr double DEG_TO_RAD = std::numbers::pi / 180.0;
 
         // 设计矩阵每行 = 波束世界指向的单位矢量（ENU 球面→笛卡尔，方位/高度，本就是风反演的内核）。
-        QVector<double> A(N * 3);
+        std::vector<double> A(N * 3);
         for (int i = 0; i < N; ++i)
         {
             const double h = beams[i].dir->azimuth() * DEG_TO_RAD;
@@ -75,7 +109,7 @@ namespace WindProfile
         const auto AtA_inv = AtA.inverse();
         if (!AtA_inv) return {}; // 伪逆 (AᵀA)⁻¹ 奇异 → 几何退化
 
-        QVector<double> Pinv(3 * N, 0.0);
+        std::vector<double> Pinv(3 * N, 0.0);
         for (int r = 0; r < 3; ++r)
             for (int i = 0; i < N; ++i)
             {
@@ -104,9 +138,9 @@ namespace WindProfile
         const double sinEl = std::sin(meanEl);
         auto result = makeFrame(beams[0].ws, sinEl, nGates);
         if (!result) return {};
-        const double *pinvU = Pinv.constData() + 0 * N;
-        const double *pinvV = Pinv.constData() + 1 * N;
-        const double *pinvW = Pinv.constData() + 2 * N;
+        const double *pinvU = Pinv.data() + 0 * N;
+        const double *pinvV = Pinv.data() + 1 * N;
+        const double *pinvW = Pinv.data() + 2 * N;
 
 #pragma omp parallel for
         for (int k = 0; k < nGates; ++k)
@@ -131,7 +165,7 @@ namespace WindProfile
     [[nodiscard]] inline VerticalWindProfilePtr
     Calc(std::span<const Input> beams, std::chrono::system_clock::time_point at)
     {
-        return detail::solve(beams, [=](const LinearArray<double> &ranges, double sinEl, qsizetype count)
+        return detail::solve(beams, [=](const LinearArray<double> &ranges, double sinEl, std::size_t count)
                                         -> std::shared_ptr<VerticalWindProfileUnit> {
             if (!(sinEl > 0.0)) return {};
             return std::make_shared<VerticalWindProfileUnit>(VerticalWindProfileUnit{

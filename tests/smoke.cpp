@@ -12,6 +12,7 @@
 #include <QMetaType>
 #include "RadialWind.h"
 #include "WindProfile.h"
+#include "WallClockHistory.h"
 #include "WindField.h"
 #include "LidarForward.h"
 #include "SO3.h"
@@ -229,7 +230,7 @@ int main(int argc, char **argv)
     const WorldModel world(35.0, 60.0);
     const WorldPoseHistory history{{now, world}};
     if (history.front().first != now) return 2;
-    VerticalWindProfileHistory history2(2);
+    WallClockHistory<VerticalWindProfilePtr, [](const VerticalWindProfilePtr &profile) { return profile->at; }> history2(2);
     auto column = std::make_shared<const VerticalWindProfileUnit>(frame);
     std::weak_ptr<const VerticalWindProfileUnit> old = column;
     history2.append(column);
@@ -241,7 +242,7 @@ int main(int argc, char **argv)
     history2.append(std::make_shared<const VerticalWindProfileUnit>(
         VerticalWindProfileUnit{now + std::chrono::seconds(2), Winds(50.0, 10.0, {LinAlg::Vec3{2, 0, 0}})}));
     if (history2.size() != 2 || !old.expired() || history2.at(0)->winds.positionAt(0) != 40
-        || history2.latest()->winds.positionAt(0) != 50) return 5;
+        || history2.back()->winds.positionAt(0) != 50) return 5;
     const LinearArray<double> axis(10, 15, {0, 0, 0, 0});
     if (axis.positionAt(3) != 55 || !axis.hasValidAxis() || LinearArray<double>(0, 0).hasValidAxis()
         || !axis.sameAxis(LinearArray<int>(10, 15, {1, 2, 3, 4})) || axis.sameAxis(LinearArray<double>(10, 15, {0}))) return 6;

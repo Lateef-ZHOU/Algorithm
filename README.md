@@ -1,5 +1,18 @@
 # Algorithm
 
+## 墙钟环形历史（2026-11-13 用户定）
+
+`VerticalWindProfileUnit` 和只读帧份额放在 `WindProfile.h` 的反演算法之前，删除独立 `VerticalWindProfile.h`。每帧仍包含墙钟时刻、独立的高度起点/步进和可缺测 ENU 层数组，反演、插值及数据布局不变。该头使用标准容器，不因合并引入 Qt 依赖。
+
+`WallClockHistory<T, TimeOf>` 使用 Boost.CircularBuffer 1.88：构造指定正容量，未满追加，满后覆盖最旧元素。`WallClockElement` 在编译期要求时间提取结果为 `std::chrono::system_clock::time_point`；支持值、只读帧份额及复合场景，不另存时间副本。
+
+`extract(from, to)` 借出最后一条不晚于起点的记录及其后不晚于终点的记录。没有起点覆盖、反向窗口或历史乱序时返回空；重复起点时间取最后一条。返回范围不保活，不得跨历史修改/销毁使用；后台消费者自行复制所需值或只读份额。历史元素及其时间须保持有效、只读，线程同步归持有方。先检查历史单调性，再二分定位；不对墙钟回拨自动排序。
+
+转台角度与仿真风场复用此抽取规则。风羽图复用整帧环；DAQ 四束编排环仍按任务顺序工作，不改为时间窗口。Qt 元类型登记仍留在界面边界。
+
+验证：Windows/MSVC Release /W4 /WX 构建、公开头独立编译及 CTest 4/4 通过。新增无 Qt/OpenMP 链接的历史专项，覆盖填充/覆盖、环绕、重复时间、前值覆盖、乱序拒绝及恢复、只读快照的寿命。公式与既有风场回归通过；本轮未做 Linux 实测，未推送。
+
+
 ## 静态功率谱与径向风（2026-11-13 用户定）
 
 删除 `SpectrumLike` 概念及原头文件。`DAQChannelSpec` 独立放在 `DAQChannelSpec.h`，约束不带数据的静态规格：名称、距离门数量 `rangeGateCount`、每门频点数量 `frequencyBinCount`、两条轴、波长和零风速参考。尺寸和其他参数必须为 const，并保持原有编译期求值约束；规格里的 static constexpr 已隐含 const。constexpr 不是可由 concept 匹配的类型限定符；现有约束检查只读性及常量表达式可用性，不能也不需要辨认声明是否写了 constexpr 关键字。测试逐项拒绝九个字段的运行期初始化 const 版本。
@@ -123,7 +136,7 @@ Vec3 本轮验证：Windows / MSVC Release /W4 /WX 与公开头独立编译通�
 - Qt ≥ 6.8.3；Qt 由使用环境提供，不在仓库中打包。
 - 上游：无其他项目模块。已有同名 CMake 目标时复用；否则 FetchContent 拉取固定完整提交。
 - 本仓库不依赖 LiDAR_DataACQ 源码、应用目录或设备型号；不包含第三方二进制。
-- 只依赖 Qt Core 容器/数值工具和 OpenMP；不依赖设备、QML 或图表。时间使用标准 system_clock::time_point。
+- 构建依赖 Qt Core、OpenMP 和 Boost.CircularBuffer ≥ 1.88；不依赖设备、QML 或图表。墙钟历史头只依赖标准库和 Boost，时间使用标准 system_clock::time_point。Boost 优先复用宿主目标或安装包，否则按固定散列下载 1.88 归档。
 
 ## 独立构建和验证
 
@@ -155,7 +168,7 @@ target_link_libraries(my_app PRIVATE Lidar::Algorithm)
 
 `LinearArray<T>`（`LinearArray.h`）继承 `std::vector<T>`，另带 `start`、`step`：第 i 个元素位于 `positionAt(i) = start + i·step`；`hasValidAxis()` 要求两者有限且步长为正，`sameAxis()` 比较起点、步长与个数。凡是传达"等间隔位置 + 逐点数值"的签名都用它表达。
 
-- `VerticalWindProfileUnit{at, LinearArray<Vec3> winds}`：第 i 层高度 = `winds.positionAt(i)`；`VerticalWindProfileHistory` 为定长整帧环。
+- `VerticalWindProfileUnit{at, LinearArray<std::optional<Vec3>> winds}`：第 i 层高度 = `winds.positionAt(i)`；`WallClockHistory` 提供通用墙钟整帧环。
 - `WindProfile::Input{dir, LinearArray<double> ws}`：`ws` 的轴是斜距。`Calc(beams, at)` 要求各束同一斜距网格，高度起点与层距 = 斜距起点与门距 × sin(平均仰角)。
 - `RadialWindCalculation::Result` 为逐门 `std::vector<double>`，距离轴由调用方的通道规格给出。
 - 斜距约定：起点由各卡通道规格显式给出（现有各卡第 0 门在 0 m）；`LidarForward::Detector` 只有门起点与门距两个数，就地按 起点 + k·门距 计算。`RangeGate.h` 已删除。

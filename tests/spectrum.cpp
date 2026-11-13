@@ -20,6 +20,24 @@ struct ChannelSpec
 struct WithState : ChannelSpec { int state = 0; };
 struct RuntimeWavelength : ChannelSpec { static inline double wavelengthM = 1.55e-6; };
 struct RuntimeRangeGateCount : ChannelSpec { static inline int rangeGateCount = 2; };
+// const 不等于常量表达式：即使函数可被优化器折叠，非 constexpr 调用也不能作为规格。
+double runtimeReal() { return 1.0; }
+int runtimeCount() { return 2; }
+const char *runtimeName() { return "runtime"; }
+struct RuntimeConstName : ChannelSpec { static inline const char *const name = runtimeName(); };
+struct RuntimeConstWavelength : ChannelSpec { static inline const double wavelengthM = runtimeReal(); };
+struct RuntimeConstZeroWind : ChannelSpec { static inline const double zeroWindMHz = runtimeReal(); };
+struct RuntimeConstRangeStart : ChannelSpec { static inline const double rangeStartM = runtimeReal(); };
+struct RuntimeConstRangeStep : ChannelSpec { static inline const double rangeStepM = runtimeReal(); };
+struct RuntimeConstFrequencyStart : ChannelSpec { static inline const double frequencyStartMHz = runtimeReal(); };
+struct RuntimeConstFrequencyStep : ChannelSpec { static inline const double frequencyStepMHz = runtimeReal(); };
+struct RuntimeConstRangeCount : ChannelSpec { static inline const int rangeGateCount = runtimeCount(); };
+struct RuntimeConstFrequencyCount : ChannelSpec { static inline const int frequencyBinCount = runtimeCount(); };
+static_assert(!DAQChannelSpec<RuntimeConstName>);
+static_assert(!DAQChannelSpec<RuntimeConstWavelength> && !DAQChannelSpec<RuntimeConstZeroWind>);
+static_assert(!DAQChannelSpec<RuntimeConstRangeStart> && !DAQChannelSpec<RuntimeConstRangeStep>);
+static_assert(!DAQChannelSpec<RuntimeConstFrequencyStart> && !DAQChannelSpec<RuntimeConstFrequencyStep>);
+static_assert(!DAQChannelSpec<RuntimeConstRangeCount> && !DAQChannelSpec<RuntimeConstFrequencyCount>);
 struct NoRangeGates : ChannelSpec { static constexpr int rangeGateCount = 0; };
 struct NegativeRangeGateCount : ChannelSpec { static constexpr int rangeGateCount = -2; };
 struct LargeSize : ChannelSpec { static constexpr int rangeGateCount = 2147483647, frequencyBinCount = 2147483647; };

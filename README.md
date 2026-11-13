@@ -2,7 +2,7 @@
 
 ## 静态功率谱（2026-11-13 用户定）
 
-删除 `SpectrumLike` 概念及原头文件。`DAQChannelSpec` 独立放在 `DAQChannelSpec.h`，约束不带数据的静态规格：名称、距离门数量 `rangeGateCount`、每门频点数量 `frequencyBinCount`、两条轴、波长和零风速参考。尺寸和其他参数必须为 const，并保持原有编译期求值约束；规格里的 static constexpr 已隐含 const。
+删除 `SpectrumLike` 概念及原头文件。`DAQChannelSpec` 独立放在 `DAQChannelSpec.h`，约束不带数据的静态规格：名称、距离门数量 `rangeGateCount`、每门频点数量 `frequencyBinCount`、两条轴、波长和零风速参考。尺寸和其他参数必须为 const，并保持原有编译期求值约束；规格里的 static constexpr 已隐含 const。constexpr 不是可由 concept 匹配的类型限定符；现有约束检查只读性及常量表达式可用性，不能也不需要辨认声明是否写了 constexpr 关键字。测试逐项拒绝九个字段的运行期初始化 const 版本。
 
 `Spectrum<Spec>` 紧随 `DAQChannelSpec.h` 中的概念定义，不再单设 Spectrum.h。它是带数据的模板类，公开继承符合 `DAQChannelSpec` 的规格，私有继承固定长度 `std::array<double, rangeGateCount * frequencyBinCount>`，删除 values 成员。只开放数组下标读写和只读谱行；不公开底层数组转换。删除 rows/columns、rowStart/rowStep、columnStart/columnStep 的重复名称，静态谱直接读取规格的距离/频率字段。距离门逐行、频点逐列，构造即零初始化；complete 表示存储形状完整，不表示采集已完成。大型谱应在堆上原地构造，避免大数组临时对象占用线程栈。
 

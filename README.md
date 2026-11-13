@@ -1,24 +1,16 @@
 # Algorithm
 
-2026-11-13 用户定：通道规格的距离门数量与频点数量分别命名为 `rangeGateCount`、`frequencyBinCount`，取代 `rows`、`columns`。同步规格使用方，数值与数据布局不变；通用二维传输对象和 SpectrumLike 的行列接口保持。
+## 静态功率谱（2026-11-13 用户定）
 
-2026-11-13 用户定：把 TaskCore 已有的 `DAQChannelSpec` 下沉到算法库，与 `SpectrumLike` 同处一份契约头。通道规格为空类型，仅包含静态名称、尺寸、距离/频率轴、激光波长和零风速参考，不含帧数据。尺寸必须为编译期正整数且能容纳 double 数组，其他参数必须可常量求值；不额外改变硬件参数的数值判据。
+删除 `SpectrumLike` 概念及原头文件。`DAQChannelSpec` 独立放在 `DAQChannelSpec.h`，约束不带数据的静态规格：名称、距离门数量 `rangeGateCount`、每门频点数量 `frequencyBinCount`、两条轴、波长和零风速参考。尺寸和其他参数的编译期约束保持。
 
-新增 `Spectrum<Spec>`：继承规格的静态常量，持有 `std::array<double, rangeGateCount * frequencyBinCount>`，距离门逐行、频点逐列；通过只读 row 视图接入 SpectrumLike。complete 只表示数组形状完整，不代表网络凑帧已完成；凑帧仍由 Collector 负责。大型谱应在堆上原地构造，避免大数组临时对象占用线程栈。
+`Spectrum<Spec>` 是带数据的模板类，继承符合 `DAQChannelSpec` 的规格，持有固定长度 `std::array<double, rangeGateCount * frequencyBinCount>`。距离门逐行、频点逐列，构造即零初始化；complete 表示存储形状完整，不表示采集已完成。大型谱应在堆上原地构造，避免大数组临时对象占用线程栈。
 
-`RadialWind::Calc` 对静态谱默认使用规格的波长和参考频率，显式参数入口保留，计算公式、顺序和阈值不变。本轮先建立算法层结构，TaskCore 复用下沉后的规格契约；现有 DAQChannel 的传输容器与 Qt 登记仍保留，尚未批量改为固定数组。后续迁移时须同时处理大数组的构造位置和传输边界。
+`RadialWind::Calc` 的静态入口只接受 `Spectrum<Spec>`，默认使用规格的波长和零风速参考，允许显式传入辅助换算参数。现有 DAQChannel 尚未迁移其二维传输对象，故保留明确接收 `LinearArray2D<double>` 的重载，两种入口共用算法实现。删除任意同形容器/视图的公开读取契约，不另建替代概念；具体视图方案之后另定。拟合、风速/CNR 公式、无效输入处理及 OpenMP 并行不变。
 
-后续待办（2026-11-13 用户定）：采集卡搭配的激光器不能由型号长期写死，波长及必要的标定参数之后改为官邸持有、计算时交入；本轮沿用既有静态值，不增加 UI 设置或配置缓存。动态参数的持有位置、修改时机与保存元数据需届时统一。径向风及风廓线类型仍另行整理。
+后续待办：采集卡实际搭配的激光器不能由型号长期写死，波长及必要标定参数之后改由官邸持有、计算时交入。动态参数的持有位置、修改时机和保存元数据届时统一；本轮不新增设置或缓存。径向风和风廓线类型另行整理。
 
-本轮验证：MSVC Release /W4 /WX 与公开头独立编译通过，无编译警告；Algorithm 3/3、配套 TaskCore 5/5（含界面冒烟）通过。新增规格无实例状态、参数编译期可用、零/负尺寸与数组尺寸溢出拒绝断言，以及固定数组容量、零初始化、无逐帧规格存储、默认静态换算与显式辅助参数结果一致性检查。未推送。
-
-2026-11-13 用户定：新增纯标准库 `SpectrumLike` 读取契约，`RadialWind::Calc` 改为受概念约束的模板，不再绑定 `LinearArray2D<double>` 或 vector。契约要求行列尺寸、两轴坐标、完整性与轴有效性判断，以及可借用为 `span<const double>` 的谱行；支持实例配置和静态规格。行仍为距离门、列仍为频点，拟合、风速换算、CNR 公式、无效输入返回和 OpenMP 并行保持。
-
-concept 检查接口，不替代运行期数据一致性与生命周期契约：调用期间底层存储必须有效且不被修改，const 读取须支持并行，视图不保活数据。现有 `LinearArray2D<double>` 继续承担传输，Qt 元类型/QML 登记留在原边界；径向风产物和风廓线本轮不调整。
-
-验证新增固定 array、借用 span 和现有 vector 存储的逐值一致性、不同门峰位与 CNR 数值、行视图地址及输入不改写检查；编译期拒绝裸容器、float 谱、缺少读取/校验接口及错误尺寸类型。专项目标只链接 OpenMP，不链接 Qt。
-
-本轮结果：MSVC Release /W4 /WX 构建与公开头独立编译通过，无编译警告；Algorithm 3/3、使用本地 Algorithm 的 TaskCore 5/5（含处理、保存和界面冒烟）通过。未修改下游源码与远端固定版本，未推送。
+验证：MSVC Release /W4 /WX 与公开头独立编译通过，Algorithm 3/3。保留静态规格、数组布局、默认/显式换算、输入不改写及无效谱检查，新增公开入口拒绝任意同形对象、裸 array/span 和 float 谱的断言。仅本地提交，未推送。
 
 2026-11-13 用户定：SiteCalibration::estimateFromSamples 补 noexcept，显式包含直接使用的 Matrix.h。删除提前构造再逐项赋值的 Estimate res；偏差判据以局部 const bool 保存，Roff 按该判据选择候选或单位阵，返回处一次构造完整 Estimate。标定算法、投影判据、阈值及最终二次投影不变。
 

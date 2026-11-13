@@ -5,7 +5,7 @@
 #include <cstddef>
 #include <span>
 
-#include "SpectrumLike.h"
+#include "DAQChannelSpec.h"
 
 // 一帧功率谱：静态规格不占实例空间，唯一数据存储是固定长度 double 数组。
 // 按距离门逐行、频点逐列排列。凑帧进度属于 Collector，不由数组容量或 complete 判断。
@@ -13,7 +13,7 @@
 template<DAQChannelSpec Spec>
 struct Spectrum : Spec
 {
-    // 适配现有 SpectrumLike 轴名称，仅为编译期常量，不在每帧重复保存。
+    // 与现有二维谱共用的轴名称，仅为编译期常量，不在每帧重复保存。
     static constexpr int rows = Spec::rangeGateCount, columns = Spec::frequencyBinCount;
     static constexpr double rowStart = Spec::rangeStartM, rowStep = Spec::rangeStepM;
     static constexpr double columnStart = Spec::frequencyStartMHz, columnStep = Spec::frequencyStepMHz;

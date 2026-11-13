@@ -5,7 +5,7 @@
 
 #include "GaussFit.h"
 #include "LinearArray.h"
-#include "SpectrumLike.h"
+#include "Spectrum.h"
 
 // ============================================================
 // RadialWind — 功率谱 → 逐距离门的径向风速 + CNR
@@ -15,7 +15,7 @@
 // 即 CNR。
 //   信号功率 = sqrt(2π)·|A·w|；噪声 = |d|·cols；CNR = 10·log10(signal/noise)。
 //
-// 通过 SpectrumLike 读取谱，不绑定存储容器；型号协议、传输对象及 Qt 登记由调用边界负责。
+// 静态谱使用 Spectrum<Spec>；现有二维传输谱保留明确类型的入口，Qt 登记由调用边界负责。
 // 径向风产物暂保留 LinearArray，后续单独整理。
 // ============================================================
 namespace RadialWind
@@ -35,12 +35,14 @@ struct Result
 
 // spectrum 行 = 距离门、列 = 频点（列轴单位 MHz）。峰位按列轴换成频率，减零风速参考后乘 λ/2 系数得风速。
 // 网格不完整或轴无效时返回空数组。
-// 静态功率谱默认使用规格中的波长和参考频率；显式参数保留给现有传输对象及计算边界。
-template<SpectrumLike Spectrum>
+// 两个明确类型的公开入口共用计算实现，不开放任意容器读取契约。
+namespace detail
+{
+template<class S>
 [[nodiscard]] Result
-Calc(const Spectrum &spectrum,
-     const double metersPerSecondPerMHz = RadialWind::metersPerSecondPerMHz(Spectrum::wavelengthM),
-     const double zeroWindMHz = Spectrum::zeroWindMHz)
+calculate(const S &spectrum,
+          const double metersPerSecondPerMHz,
+          const double zeroWindMHz)
 {
     if (!spectrum.complete() || !spectrum.hasValidAxes() || spectrum.columns < 2)
         return {};
@@ -61,5 +63,22 @@ Calc(const Spectrum &spectrum,
         cnrOut[row] = noise > 1e-30 ? 10.0 * std::log10(signal / noise) : 0.0;
     }
     return result;
+}
+} // namespace detail
+
+// 静态功率谱默认使用通道规格的波长及零风速参考；调用方仍可显式给出换算参数。
+template<DAQChannelSpec Spec>
+[[nodiscard]] Result Calc(const Spectrum<Spec> &spectrum,
+                          const double metersPerSecondPerMHz = RadialWind::metersPerSecondPerMHz(Spec::wavelengthM),
+                          const double zeroWindMHz = Spec::zeroWindMHz)
+{
+    return detail::calculate(spectrum, metersPerSecondPerMHz, zeroWindMHz);
+}
+
+// 现有采集、绘图和保存边界仍传输二维谱；转换参数由官邸的通道规格给出。
+[[nodiscard]] inline Result Calc(const LinearArray2D<double> &spectrum,
+                                 const double metersPerSecondPerMHz, const double zeroWindMHz)
+{
+    return detail::calculate(spectrum, metersPerSecondPerMHz, zeroWindMHz);
 }
 } // namespace RadialWind

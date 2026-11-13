@@ -14,11 +14,13 @@
 #include <utility>
 #include "Matrix.h"
 
-// 一路采集通道的型号规格，不带帧数据或实例状态。所有参数须为 const，且可在编译期读取。
+// 一路采集通道的型号规格，不带帧数据或实例状态；可默认构造且可被继承。
+// 所有参数须为 const，且可在编译期读取。
 // 当前固定波长及零风速参考沿用型号现值；以后动态配置在计算边界调整，不在此复制运行状态。
 // 两条轴的起点必须有限，步长必须有限且为正；不替硬件验证波长或零风速参考的物理含义。
 template<class Spec>
-concept DAQChannelSpec = std::is_empty_v<Spec> && requires
+concept DAQChannelSpec = std::is_empty_v<Spec> && std::default_initializable<Spec>
+    && (!std::is_final_v<Spec>) && requires
 {
     { Spec::name } -> std::convertible_to<const char *>;
     { Spec::wavelengthM } -> std::convertible_to<double>;
@@ -77,14 +79,15 @@ public:
 
     using std::array<double, static_cast<std::size_t>(Spec::rangeGateCount) * Spec::frequencyBinCount>::operator[];
 
-    // 越界返回空视图，先判范围再计算行地址。
-    [[nodiscard]] constexpr std::span<const double> row(const std::size_t index) const noexcept
+    // 仅从左值借用，视图不保活原谱；越界返回空，先判范围再计算行地址。
+    [[nodiscard]] constexpr std::span<const double> row(const std::size_t index) const & noexcept
     {
         if (index >= static_cast<std::size_t>(Spec::rangeGateCount))
             return {};
         return {this->data() + index * static_cast<std::size_t>(Spec::frequencyBinCount),
                 static_cast<std::size_t>(Spec::frequencyBinCount)};
     }
+    auto row(std::size_t) const && = delete;
 };
 
 // 一帧径向风速：每个距离门一个 double（m/s），斜距轴直接取通道规格。

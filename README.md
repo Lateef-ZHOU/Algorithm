@@ -1,3 +1,7 @@
+## 2026-11-13 通道规格与借用入口（用户定）
+
+DAQChannelSpec 要求规格可默认构造且非 final，与三类帧继承规格的实际需求一致。Spectrum::row 仅接受左值，拒绝可写或只读右值；返回的 span 不保活原谱，原谱销毁前须结束借用。越界仍返回空视图，数据布局、四束历史和算法不变。
+
 ## 2026-11-13 数组传输收尾（用户定）
 
 角度窗口以 WorldPoseHistoryPtr（shared_ptr<const WorldPoseHistory>）跨界面与采样边界传输：只构建一次快照，不从 QVariant 再复制姿态列表。无有效窗口用空份额表示；QML 登记仍在 ChartCore。

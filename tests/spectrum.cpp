@@ -18,6 +18,18 @@ struct ChannelSpec
     static constexpr double frequencyStartMHz = 10, frequencyStepMHz = 2;
     static constexpr double wavelengthM = 1.55e-6, zeroWindMHz = 18;
 };
+struct FinalSpec final : ChannelSpec {};
+struct NoDefaultSpec : ChannelSpec { NoDefaultSpec() = delete; };
+struct PrivateDefaultSpec : ChannelSpec { private: PrivateDefaultSpec() = default; };
+static_assert(!DAQChannelSpec<FinalSpec> && !DAQChannelSpec<NoDefaultSpec>
+    && !DAQChannelSpec<PrivateDefaultSpec>);
+template<class S> concept CanUseFrames = requires {
+    typename Spectrum<S>;
+    typename RadialWind<S>;
+    typename VerticalWindProfileUnit<S>;
+};
+static_assert(CanUseFrames<ChannelSpec>);
+static_assert(!CanUseFrames<FinalSpec> && !CanUseFrames<NoDefaultSpec>);
 struct WithState : ChannelSpec { int state = 0; };
 struct RuntimeWavelength : ChannelSpec { static inline double wavelengthM = 1.55e-6; };
 struct RuntimeRangeGateCount : ChannelSpec { static inline int rangeGateCount = 2; };
@@ -87,11 +99,19 @@ static_assert(sizeof(Spectrum<ChannelSpec>) == sizeof(std::array<double, 34>));
 static_assert(Spectrum<ChannelSpec>{}[33] == 0);
 template<class T> concept HasCompletion = requires(const T &s) { s.complete(); };
 static_assert(!HasCompletion<Spectrum<ChannelSpec>>);
-static_assert(Spectrum<ChannelSpec>{}.row(0).size() == ChannelSpec::frequencyBinCount);
-static_assert(Spectrum<ChannelSpec>{}.row(1).size() == ChannelSpec::frequencyBinCount);
-static_assert(Spectrum<ChannelSpec>{}.row(2).empty());
-static_assert(Spectrum<ChannelSpec>{}.row(std::numeric_limits<std::size_t>::max()).empty());
-static_assert(noexcept(Spectrum<ChannelSpec>{}.row(0)));
+template<class T> concept CanBorrowRow = requires(T &&s) {
+    { std::forward<T>(s).row(0) } -> std::same_as<std::span<const double>>;
+};
+static_assert(CanBorrowRow<Spectrum<ChannelSpec>&> && CanBorrowRow<const Spectrum<ChannelSpec>&>);
+static_assert(!CanBorrowRow<Spectrum<ChannelSpec>> && !CanBorrowRow<const Spectrum<ChannelSpec>>);
+static_assert([] {
+    const Spectrum<ChannelSpec> spectrum;
+    return spectrum.row(0).size() == ChannelSpec::frequencyBinCount
+        && spectrum.row(1).size() == ChannelSpec::frequencyBinCount
+        && spectrum.row(2).empty()
+        && spectrum.row(std::numeric_limits<std::size_t>::max()).empty();
+}());
+static_assert(noexcept(std::declval<const Spectrum<ChannelSpec>&>().row(0)));
 
 // 径向风只存每门一个值，轴和尺寸来自同一份静态规格。
 static_assert(std::derived_from<RadialWind<ChannelSpec>, ChannelSpec>);

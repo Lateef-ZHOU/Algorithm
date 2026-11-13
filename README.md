@@ -1,3 +1,9 @@
+## 2026-11-13 数组传输收尾（用户定）
+
+角度窗口以 WorldPoseHistoryPtr（shared_ptr<const WorldPoseHistory>）跨界面与采样边界传输：只构建一次快照，不从 QVariant 再复制姿态列表。无有效窗口用空份额表示；QML 登记仍在 ChartCore。
+
+WindField 工厂直接接收墙钟、网格起点、步进和数量，仅创建最终风场，不再要求调用者分配空白模板帧。WindProfile::Calc 内直接实现反演，删除 detail::solve 薄转发。DAQChannelSpec.h 的数据定义按 Spectrum、RadialWind、VerticalWindProfileUnit 排列；规格约束、算法与四束历史不变。
+
 # Algorithm
 
 ## 墙钟环形历史（2026-11-13 用户定）

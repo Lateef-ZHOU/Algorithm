@@ -53,26 +53,26 @@ namespace WindField
         return {-speed * std::sin(rad), -speed * std::cos(rad), vertical};
     }
 
-    [[nodiscard]] inline std::shared_ptr<const Frame> uniform(const Frame &profile, const double speed,
+    [[nodiscard]] inline std::shared_ptr<const Frame> uniform(std::chrono::system_clock::time_point at, double start, double step, std::size_t count, const double speed,
                                        const double dirDeg, const double vertical = 0.0)
     {
-        return std::make_shared<Frame>(profile.at, profile.winds.start, profile.winds.step,
-            std::vector<std::optional<LinAlg::Vec3>>(profile.winds.size(), velocity(speed, dirDeg, vertical)));
+        return std::make_shared<Frame>(at, start, step,
+            std::vector<std::optional<LinAlg::Vec3>>(count, velocity(speed, dirDeg, vertical)));
     }
 
     // 两端风由地面参数和每千米增量确定，按目标网格填入 ENU；覆盖外取端值。
-    [[nodiscard]] inline std::shared_ptr<const Frame> linearShear(const Frame &profile, const double speedAtGround,
+    [[nodiscard]] inline std::shared_ptr<const Frame> linearShear(std::chrono::system_clock::time_point at, double start, double step, std::size_t count, const double speedAtGround,
         const double speedGainPerKm, const double dirAtGroundDeg, const double dirGainPerKm,
         const double topM, const double vertical = 0.0)
     {
-        auto result = std::make_shared<Frame>(profile.at, profile.winds.start, profile.winds.step,
-            std::vector<std::optional<LinAlg::Vec3>>(profile.winds.size()));
+        auto result = std::make_shared<Frame>(at, start, step,
+            std::vector<std::optional<LinAlg::Vec3>>(count));
         if (!(topM > 0.0) || !std::isfinite(topM)) return result;
         const double km = topM / 1000.0;
         const auto low = velocity(speedAtGround, dirAtGroundDeg, vertical);
         const auto high = velocity(speedAtGround + speedGainPerKm * km, dirAtGroundDeg + dirGainPerKm * km, vertical);
-        for (std::size_t i = 0; i < profile.winds.size(); ++i) {
-            const double fraction = std::clamp(profile.winds.positionAt(i) / topM, 0.0, 1.0);
+        for (std::size_t i = 0; i < count; ++i) {
+            const double fraction = std::clamp(result->winds.positionAt(i) / topM, 0.0, 1.0);
             result->winds[i] = low * (1.0 - fraction) + high * fraction;
         }
         return result;

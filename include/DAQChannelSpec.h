@@ -62,6 +62,46 @@ concept ImmutableWallClockFrame = requires {
     requires std::same_as<decltype(Frame::at), const std::chrono::system_clock::time_point>;
 };
 
+// 一帧功率谱：静态规格不占实例空间，唯一数据存储是固定长度 double 数组。
+// 固定数组禁止复制与移动。按距离门逐行、频点逐列排列。凑帧进度属于 Collector，不由数组容量判断。
+// 构造即有完整的零初始化数组；大规格应由上层在堆上的收集实例中原地构造。
+template<DAQChannelSpec Spec>
+class Spectrum : public Spec,
+                 private std::array<double, static_cast<std::size_t>(Spec::rangeGateCount) * Spec::frequencyBinCount>
+{
+public:
+    constexpr Spectrum() noexcept(std::is_nothrow_default_constructible_v<Spec>)
+        : std::array<double, static_cast<std::size_t>(Spec::rangeGateCount) * Spec::frequencyBinCount>{} {}
+
+    DISABLE_COPY_MOVE(Spectrum)
+
+    using std::array<double, static_cast<std::size_t>(Spec::rangeGateCount) * Spec::frequencyBinCount>::operator[];
+
+    // 越界返回空视图，先判范围再计算行地址。
+    [[nodiscard]] constexpr std::span<const double> row(const std::size_t index) const noexcept
+    {
+        if (index >= static_cast<std::size_t>(Spec::rangeGateCount))
+            return {};
+        return {this->data() + index * static_cast<std::size_t>(Spec::frequencyBinCount),
+                static_cast<std::size_t>(Spec::frequencyBinCount)};
+    }
+};
+
+// 一帧径向风速：每个距离门一个 double（m/s），斜距轴直接取通道规格。
+// 固定数组禁止复制与移动；零初始化；是否已得到测量结果由持有方判断，不在数组内维护完成状态。
+template<DAQChannelSpec Spec>
+class RadialWind : public Spec,
+                   private std::array<double, static_cast<std::size_t>(Spec::rangeGateCount)>
+{
+public:
+    constexpr RadialWind() noexcept(std::is_nothrow_default_constructible_v<Spec>)
+        : std::array<double, static_cast<std::size_t>(Spec::rangeGateCount)>{} {}
+
+    DISABLE_COPY_MOVE(RadialWind)
+
+    using std::array<double, static_cast<std::size_t>(Spec::rangeGateCount)>::operator[];
+};
+
 // 通道反演结果：每个距离门一个 ENU 风矢量（m/s）；nullopt 为缺测，零向量为静风。
 // 时间和高度角构造后固定；直接填入本帧数组，完成后交 shared_ptr<const Frame>。
 // 禁止整帧复制和移动；历史仅替换共享指针。公开数组借用须在帧存活期间使用。
@@ -88,44 +128,4 @@ struct VerticalWindProfileUnit : public Spec,
     [[nodiscard]] double heightAt(std::size_t i) const noexcept
     { return heightStartM() + static_cast<double>(i) * heightStepM(); }
 
-};
-
-// 一帧径向风速：每个距离门一个 double（m/s），斜距轴直接取通道规格。
-// 固定数组禁止复制与移动；零初始化；是否已得到测量结果由持有方判断，不在数组内维护完成状态。
-template<DAQChannelSpec Spec>
-class RadialWind : public Spec,
-                   private std::array<double, static_cast<std::size_t>(Spec::rangeGateCount)>
-{
-public:
-    constexpr RadialWind() noexcept(std::is_nothrow_default_constructible_v<Spec>)
-        : std::array<double, static_cast<std::size_t>(Spec::rangeGateCount)>{} {}
-
-    DISABLE_COPY_MOVE(RadialWind)
-
-    using std::array<double, static_cast<std::size_t>(Spec::rangeGateCount)>::operator[];
-};
-
-// 一帧功率谱：静态规格不占实例空间，唯一数据存储是固定长度 double 数组。
-// 固定数组禁止复制与移动。按距离门逐行、频点逐列排列。凑帧进度属于 Collector，不由数组容量判断。
-// 构造即有完整的零初始化数组；大规格应由上层在堆上的收集实例中原地构造。
-template<DAQChannelSpec Spec>
-class Spectrum : public Spec,
-                 private std::array<double, static_cast<std::size_t>(Spec::rangeGateCount) * Spec::frequencyBinCount>
-{
-public:
-    constexpr Spectrum() noexcept(std::is_nothrow_default_constructible_v<Spec>)
-        : std::array<double, static_cast<std::size_t>(Spec::rangeGateCount) * Spec::frequencyBinCount>{} {}
-
-    DISABLE_COPY_MOVE(Spectrum)
-
-    using std::array<double, static_cast<std::size_t>(Spec::rangeGateCount) * Spec::frequencyBinCount>::operator[];
-
-    // 越界返回空视图，先判范围再计算行地址。
-    [[nodiscard]] constexpr std::span<const double> row(const std::size_t index) const noexcept
-    {
-        if (index >= static_cast<std::size_t>(Spec::rangeGateCount))
-            return {};
-        return {this->data() + index * static_cast<std::size_t>(Spec::frequencyBinCount),
-                static_cast<std::size_t>(Spec::frequencyBinCount)};
-    }
 };

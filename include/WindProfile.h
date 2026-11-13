@@ -101,9 +101,8 @@ namespace WindProfile
     };
 
     // 反演直接生成带到料时刻的只读整帧；层数组属于该帧，失败返回空份额。
-    namespace detail {
     template<DAQChannelSpec Spec>
-    [[nodiscard]] std::shared_ptr<const VerticalWindProfileUnit<Spec>> solve(std::span<const Input> beams,
+    [[nodiscard]] std::shared_ptr<const VerticalWindProfileUnit<Spec>> Calc(std::span<const Input> beams,
         std::chrono::system_clock::time_point at)
     {
         const int N = static_cast<int>(beams.size());
@@ -187,15 +186,6 @@ namespace WindProfile
             (*result)[k] = valid ? std::optional<LinAlg::Vec3>(std::in_place, uk, vk, wk) : std::nullopt;
         }
         return result; // 转交 const 份额，不搬运数组。
-    }
-    } // namespace detail
-
-    // Spec 确定数组长度和斜距轴；最终对象内完成计算，再交只读共享份额。
-    template<DAQChannelSpec Spec>
-    [[nodiscard]] std::shared_ptr<const VerticalWindProfileUnit<Spec>>
-    Calc(std::span<const Input> beams, std::chrono::system_clock::time_point at)
-    {
-        return detail::solve<Spec>(beams, at);
     }
 } // namespace WindProfile
 

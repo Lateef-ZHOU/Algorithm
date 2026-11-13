@@ -302,7 +302,7 @@ int main(int argc, char **argv)
     const WindField::Frame hole{now, 0, 10, {a, std::nullopt, b}};
     if (!hole.windAt(0) || hole.windAt(5) || hole.windAt(10) || hole.windAt(15)
         || !hole.windAt(20) || hole.windAt(0)->x() != 1 || hole.windAt(20)->z() != 6) return 17;
-    const auto still = WindField::uniform({now, 0, 10, std::vector<std::optional<LinAlg::Vec3>>(2)}, 0, 0);
+    const auto still = WindField::uniform(now, 0, 10, 2, 0, 0);
     if (!still->windAt(5) || !zero(*still->windAt(5))) return 18;
     const WindField::Frame ramp{now, 0, 10, {a, b}};
     if (!ramp.windAt(5) || ramp.windAt(5)->x() != 2.5 || ramp.windAt(5)->z() != 4.5) return 19;

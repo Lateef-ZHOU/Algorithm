@@ -12,6 +12,20 @@ static_assert(!WallClockElement<WrongClock, &WrongClock::at>);
 static_assert(!WallClockElement<Sample, &Sample::value>);
 static_assert(!WallClockElement<int, std::identity{}>);
 
+template<class H, bool allowed>
+constexpr bool checkBorrowing()
+{
+    static_assert(requires(H &&h) { std::forward<H>(h).at(0); } == allowed);
+    static_assert(requires(H &&h) { std::forward<H>(h).back(); } == allowed);
+    static_assert(requires(H &&h) { std::forward<H>(h).begin(); } == allowed);
+    static_assert(requires(H &&h) { std::forward<H>(h).end(); } == allowed);
+    static_assert(requires(H &&h) { std::forward<H>(h).extract(Clock::time_point{}, Clock::time_point{}); } == allowed);
+    return true;
+}
+
+template<class H>
+concept HasCapacity = requires(const H &h) { h.capacity(); };
+
 int main()
 {
     int failures = 0;
@@ -20,6 +34,11 @@ int main()
     };
     const auto time = [](int seconds) { return Clock::time_point{} + std::chrono::seconds(seconds); };
     using History = WallClockHistory<Sample, &Sample::at>;
+    static_assert(checkBorrowing<History &, true>());
+    static_assert(checkBorrowing<const History &, true>());
+    static_assert(checkBorrowing<History, false>());
+    static_assert(checkBorrowing<const History, false>());
+    static_assert(!HasCapacity<History>);
     static_assert(std::same_as<decltype(std::declval<History &>().at(0)), const Sample &>);
     static_assert(std::same_as<decltype(*std::declval<History &>().begin()), const Sample &>);
     bool rejected = false;
@@ -54,6 +73,18 @@ int main()
     history.append({time(9), 90});
     check(values(6, 9) == std::vector<int>({60, 71, 81, 90}), "recovery after unordered prefix overwritten");
 
+    History moved(std::move(history));
+    check(moved.size() == 4 && moved.extract(time(7), time(8)).size() == 2
+          && moved.at(0).value == 60 && moved.back().value == 90, "move construction preserves history and extraction");
+    history = History(2);
+    history.append({time(10), 100});
+    check(history.size() == 1 && history.back().value == 100, "moved source accepts append after reassignment");
+    history = std::move(moved);
+    check(values(6, 9) == std::vector<int>({60, 71, 81, 90}), "move assignment preserves wrapped history");
+    moved = History(1);
+    moved.append({time(11), 110});
+    check(moved.back().value == 110, "move-assigned source restored by reassignment");
+
     using Frame = std::shared_ptr<const Sample>;
     WallClockHistory<Frame, [](const Frame &frame) { return frame->at; }> frames(1);
     frames.append(std::make_shared<const Sample>(Sample{time(1), 42}));
@@ -64,5 +95,14 @@ int main()
     check(!weak.expired() && snapshot.front()->value == 42, "owned snapshot survives ring overwrite");
     snapshot.clear();
     check(weak.expired(), "overwritten frame released after last snapshot owner");
+    {
+        decltype(frames) local(1);
+        local.append(std::make_shared<const Sample>(Sample{time(3), 44}));
+        weak = local.back();
+        for (const auto &frame : local.extract(time(3), time(4))) snapshot.push_back(frame);
+    }
+    check(!weak.expired() && snapshot.front()->value == 44, "owned elements survive history destruction");
+    snapshot.clear();
+    check(weak.expired(), "destroyed history frame released after snapshot");
     return failures == 0 ? 0 : 1;
 }

@@ -80,10 +80,13 @@ struct LinearArray2D : std::vector<T>
     {
         return rows > 0 && columns > 0 && this->size() == static_cast<std::size_t>(rows) * static_cast<std::size_t>(columns);
     }
-    [[nodiscard]] std::span<const T> row(const std::size_t index) const
+    // 仅从左值借用；视图不保活数组，须在原数组存活且底层存储未失效期间使用。
+    // 调用方保证网格完整、行下标有效；借用期间不得调整存储或改变行布局。
+    [[nodiscard]] std::span<const T> row(const std::size_t index) const &
     {
         return std::span<const T>(this->data() + index * static_cast<std::size_t>(columns), static_cast<std::size_t>(columns));
     }
+    auto row(std::size_t) const && = delete;
 };
 
 // 完成数据跨线程/Qt 边界只转交只读份额；同步算法入口继续借用 const 引用。

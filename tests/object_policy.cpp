@@ -1,8 +1,11 @@
 #include "ObjectPolicy.h"
 #include "WallClockHistory.h"
 #include "LinearArray.h"
+#include <concepts>
 #include <memory>
+#include <span>
 #include <type_traits>
+#include <utility>
 
 struct Plain { int value{}; };
 struct Fixed {
@@ -28,6 +31,14 @@ static_assert(!ValueObject<MoveForbidden> && !StationaryObject<MoveForbidden>);
 static_assert(!ValueObject<int> && !ValueObject<Plain&> && !ValueObject<const Plain>);
 static_assert(!StationaryObject<int> && !StationaryObject<Fixed&> && !StationaryObject<const Fixed>);
 static_assert(StationaryObject<LinearArray<float>> && StationaryObject<LinearArray2D<float>>);
+template<class T>
+concept CanBorrowRow = requires(T &&spectrum) {
+    { std::forward<T>(spectrum).row(0) } -> std::same_as<std::span<const double>>;
+};
+static_assert(CanBorrowRow<LinearArray2D<double>&>);
+static_assert(CanBorrowRow<const LinearArray2D<double>&>);
+static_assert(!CanBorrowRow<LinearArray2D<double>>);
+static_assert(!CanBorrowRow<const LinearArray2D<double>>);
 static_assert(StationaryObject<WallClockHistory<std::chrono::system_clock::time_point, std::identity{}>>);
 int main()
 {

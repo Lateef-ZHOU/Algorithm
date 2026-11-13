@@ -1,3 +1,9 @@
+## 2026-11-14：二维谱行仅从左值借用（用户定）
+
+`LinearArray2D::row()` 限定为 `const &`，`const &&` 重载显式删除；普通和 const 左值均可调用，右值均拒绝。返回的 span 不保活原数组，使用期间须保证原数组存活、底层存储未失效且行布局不变；完整网格与有效行下标仍由调用方保证。算法、行主序布局、共享份额传输与 UICore 依赖保持不变。
+
+Windows/MSVC Release 增量构建与公开头独立编译通过；object_policy 和 module_smoke 2/2 通过，包含四种值类别的编译期断言。本轮未推送。
+
 ## 2026-11-14：族算法归入 FamilyCore（用户定）
 
 本库现仅保留 Matrix、SO3、GaussFit、LinearArray、WallClockHistory 和 ObjectPolicy。DAQChannelSpec、RadialWind、WindProfile 移入 FamilyCore 的 DAQFamily；GimbalModel、SiteCalibration 移入 GMBFamily；LidarForward 移入 SimCardDevice。删除旧头，不提供转发入口。

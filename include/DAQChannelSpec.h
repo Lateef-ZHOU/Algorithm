@@ -50,7 +50,7 @@ concept DAQChannelSpec = std::is_empty_v<Spec> && requires
 };
 
 // 一帧功率谱：静态规格不占实例空间，唯一数据存储是固定长度 double 数组。
-// 按距离门逐行、频点逐列排列。凑帧进度属于 Collector，不由数组容量或 complete 判断。
+// 按距离门逐行、频点逐列排列。凑帧进度属于 Collector，不由数组容量判断。
 // 构造即有完整的零初始化数组；大规格应由上层在堆上的收集实例中原地构造。
 template<DAQChannelSpec Spec>
 class Spectrum : public Spec,
@@ -62,9 +62,11 @@ public:
 
     using std::array<double, static_cast<std::size_t>(Spec::rangeGateCount) * Spec::frequencyBinCount>::operator[];
 
-    [[nodiscard]] constexpr bool complete() const noexcept { return true; }
+    // 越界返回空视图，先判范围再计算行地址。
     [[nodiscard]] constexpr std::span<const double> row(const std::size_t index) const noexcept
     {
+        if (index >= static_cast<std::size_t>(Spec::rangeGateCount))
+            return {};
         return {this->data() + index * static_cast<std::size_t>(Spec::frequencyBinCount),
                 static_cast<std::size_t>(Spec::frequencyBinCount)};
     }

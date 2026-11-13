@@ -85,6 +85,13 @@ static_assert(std::is_const_v<decltype(Spectrum<ChannelSpec>::rangeGateCount)>);
 static_assert(std::is_const_v<decltype(Spectrum<ChannelSpec>::wavelengthM)>);
 static_assert(sizeof(Spectrum<ChannelSpec>) == sizeof(std::array<double, 34>));
 static_assert(Spectrum<ChannelSpec>{}[33] == 0);
+template<class T> concept HasCompletion = requires(const T &s) { s.complete(); };
+static_assert(!HasCompletion<Spectrum<ChannelSpec>>);
+static_assert(Spectrum<ChannelSpec>{}.row(0).size() == ChannelSpec::frequencyBinCount);
+static_assert(Spectrum<ChannelSpec>{}.row(1).size() == ChannelSpec::frequencyBinCount);
+static_assert(Spectrum<ChannelSpec>{}.row(2).empty());
+static_assert(Spectrum<ChannelSpec>{}.row(std::numeric_limits<std::size_t>::max()).empty());
+static_assert(noexcept(Spectrum<ChannelSpec>{}.row(0)));
 
 // 公开计算入口只接受静态 Spectrum 或现有二维传输类型，不再按结构接收任意对象。
 struct UnrelatedSpectrum

@@ -6,13 +6,13 @@
 
 两条轴的约束也在概念中完成：起点必须有限，步长必须有限且大于零，非法静态规格不能实例化。C++20 使用 double 有限上下界比较，不依赖 std::isfinite 的编译期支持；Spectrum 不再提供 hasValidAxes。动态二维传输对象仍在计算入口校验轴与数据完整性，拟合公式不变。
 
-`Spectrum<Spec>` 紧随 `DAQChannelSpec.h` 中的概念定义，不再单设 Spectrum.h。它是带数据的模板类，公开继承符合 `DAQChannelSpec` 的规格，私有继承固定长度 `std::array<double, rangeGateCount * frequencyBinCount>`，删除 values 成员。只开放数组下标读写和只读谱行；不公开底层数组转换。删除 rows/columns、rowStart/rowStep、columnStart/columnStep 的重复名称，静态谱直接读取规格的距离/频率字段。距离门逐行、频点逐列，构造即零初始化；complete 表示存储形状完整，不表示采集已完成。大型谱应在堆上原地构造，避免大数组临时对象占用线程栈。
+`Spectrum<Spec>` 紧随 `DAQChannelSpec.h` 中的概念定义，不再单设 Spectrum.h。它是带数据的模板类，公开继承符合 `DAQChannelSpec` 的规格，私有继承固定长度 `std::array<double, rangeGateCount * frequencyBinCount>`，删除 values 成员。只开放数组下标读写和只读谱行；不公开底层数组转换。删除 rows/columns、rowStart/rowStep、columnStart/columnStep 的重复名称，静态谱直接读取规格的距离/频率字段。距离门逐行、频点逐列，构造即零初始化；不提供 complete，采集完成由 Collector 判断。row 下标超出距离门数量时返回空 span，在计算指针前检查范围，保留 constexpr/noexcept。大型谱应在堆上原地构造，避免大数组临时对象占用线程栈。
 
 `RadialWind::Calc` 的静态入口只接受 `Spectrum<Spec>`，默认使用规格的波长和零风速参考，允许显式传入辅助换算参数。现有 DAQChannel 尚未迁移其二维传输对象，故保留明确接收 `LinearArray2D<double>` 的重载，两种入口共用算法实现。删除任意同形容器/视图的公开读取契约，不另建替代概念；具体视图方案之后另定。拟合、风速/CNR 公式、无效输入处理及 OpenMP 并行不变。
 
 后续待办：采集卡实际搭配的激光器不能由型号长期写死，波长及必要标定参数之后改由官邸持有、计算时交入。动态参数的持有位置、修改时机和保存元数据届时统一；本轮不新增设置或缓存。径向风和风廓线类型另行整理。
 
-验证：MSVC Release /W4 /WX 与公开头独立编译通过，Algorithm 3/3。保留静态规格、数组布局、默认/显式换算、输入不改写及无效谱检查，保留公开入口拒绝任意同形对象、裸 array/span 和 float 谱的断言；补齐数组私有继承、无额外实例存储、const/可写下标和重复接口已移除的断言。仅本地提交，未推送。
+验证：MSVC Release /W4 /WX 与公开头独立编译通过，Algorithm 3/3。保留静态规格、数组布局、默认/显式换算、输入不改写及无效谱检查，保留公开入口拒绝任意同形对象、裸 array/span 和 float 谱的断言；补齐数组私有继承、无额外实例存储、const/可写下标和重复接口已移除的断言。补齐首末有效谱行、首个越界下标及 size_t 最大值返回空视图的编译期验证。仅本地提交，未推送。
 
 2026-11-13 用户定：SiteCalibration::estimateFromSamples 补 noexcept，显式包含直接使用的 Matrix.h。删除提前构造再逐项赋值的 Estimate res；偏差判据以局部 const bool 保存，Roff 按该判据选择候选或单位阵，返回处一次构造完整 Estimate。标定算法、投影判据、阈值及最终二次投影不变。
 

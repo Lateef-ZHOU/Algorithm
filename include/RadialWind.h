@@ -35,9 +35,12 @@ struct Result
 
 // spectrum 行 = 距离门、列 = 频点（列轴单位 MHz）。峰位按列轴换成频率，减零风速参考后乘 λ/2 系数得风速。
 // 网格不完整或轴无效时返回空数组。
+// 静态功率谱默认使用规格中的波长和参考频率；显式参数保留给现有传输对象及计算边界。
 template<SpectrumLike Spectrum>
 [[nodiscard]] Result
-Calc(const Spectrum &spectrum, const double metersPerSecondPerMHz, const double zeroWindMHz)
+Calc(const Spectrum &spectrum,
+     const double metersPerSecondPerMHz = RadialWind::metersPerSecondPerMHz(Spectrum::wavelengthM),
+     const double zeroWindMHz = Spectrum::zeroWindMHz)
 {
     if (!spectrum.complete() || !spectrum.hasValidAxes() || spectrum.columns < 2)
         return {};

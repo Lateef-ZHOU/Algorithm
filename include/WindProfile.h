@@ -7,17 +7,31 @@
 #include <memory>
 #include <chrono>
 #include <cstddef>
+#include <utility>
 
 #include "LinearArray.h"
+#include "DAQChannelSpec.h"
 #include "Matrix.h"
 #include "GimbalModel.h"
 
-// 一个时刻的等高间隔风廓线：winds 的第 i 层位于高度 winds.positionAt(i)（米），ENU 为东、北、上（米/秒）。
-// 每层 optional 为空表示缺测，零向量表示有效静风。数组按值属于本帧；发布后通过 const 份额共享，不另存高度数组、风速或风向。
-struct VerticalWindProfileUnit
+// 绘图、QML 与异构通道保存列表的只读边界：保活原帧，借用其数组，不复制风矢量。
+// 视图只保存解释数组所需的时间/高度轴；反演结果本体仍是具体 Spec 的固定数组。
+struct WindProfileView
 {
-    std::chrono::system_clock::time_point at;
-    LinearArray<std::optional<LinAlg::Vec3>> winds;
+    struct Layers : std::span<const std::optional<LinAlg::Vec3>>
+    {
+        const double start, step;
+        [[nodiscard]] double positionAt(std::size_t i) const noexcept { return start + i * step; }
+        [[nodiscard]] bool hasValidAxis() const noexcept
+        { return std::isfinite(start) && std::isfinite(step) && step > 0.0; }
+    };
+    const std::chrono::system_clock::time_point at;
+    const Layers winds;
+
+    template<ImmutableWallClockFrame Frame>
+    explicit WindProfileView(std::shared_ptr<const Frame> frame)
+        : at(frame->at), winds{frame->values(), frame->heightStartM(), frame->heightStepM()},
+          owner_(std::move(frame)) {}
 
     [[nodiscard]] bool hasValidGrid() const
     {
@@ -41,15 +55,24 @@ struct VerticalWindProfileUnit
         if (!winds[low] || !winds[low + 1]) return std::nullopt;
         return *winds[low] * (1.0 - fraction) + *winds[low + 1] * fraction;
     }
+private:
+    const std::shared_ptr<const void> owner_;
 };
 
-using VerticalWindProfilePtr = std::shared_ptr<const VerticalWindProfileUnit>;
+using VerticalWindProfilePtr = std::shared_ptr<const WindProfileView>;
+
+// 只在统一消费边界调用；空份额仍为空，原帧由视图保活。
+template<ImmutableWallClockFrame Frame>
+[[nodiscard]] VerticalWindProfilePtr shareWindProfile(std::shared_ptr<const Frame> frame)
+{
+    return frame ? std::make_shared<const WindProfileView>(std::move(frame)) : nullptr;
+}
 
 // ============================================================
 // WindProfile — 多波束径向风反演风廓线
 //
 // 一轮 ≥4 个不同方位的波束（各自世界系方位角/高度角 + 一列径向风速），最小二乘解出
-// 每个高度门的 ENU 向量 (u,v,w)，与起始高度、层间距一起交出。
+// 每个高度门的 ENU 向量 (u,v,w)，算完后与时间和平均高度角一起构造整帧。
 //
 // Input 按值持有径向风和朝向；Calc 借用调用方已准备的波束列表，不另存历史。
 // ============================================================
@@ -74,9 +97,9 @@ namespace WindProfile
 
     // 反演直接生成带到料时刻的只读整帧；层数组属于该帧，失败返回空份额。
     namespace detail {
-    template<class MakeFrame>
-    [[nodiscard]] auto solve(std::span<const Input> beams, MakeFrame makeFrame)
-        -> decltype(makeFrame(beams[0].ws, 0.0, std::size_t{}))
+    template<DAQChannelSpec Spec>
+    [[nodiscard]] std::shared_ptr<const VerticalWindProfileUnit<Spec>> solve(std::span<const Input> beams,
+        std::chrono::system_clock::time_point at)
     {
         const int N = static_cast<int>(beams.size());
         if (N < kBeams) return {};
@@ -121,7 +144,8 @@ namespace WindProfile
 
         // 各束须在同一斜距网格上（起点、门距、门数都相同）。
         const int nGates = static_cast<int>(beams[0].ws.size());
-        if (nGates == 0 || !beams[0].ws.hasValidAxis()) return {};
+        if (nGates != Spec::rangeGateCount || !beams[0].ws.hasValidAxis()
+            || beams[0].ws.start != Spec::rangeStartM || beams[0].ws.step != Spec::rangeStepM) return {};
         for (int i = 1; i < N; ++i)
         {
             if (!beams[i].ws.sameAxis(beams[0].ws)) return {};
@@ -136,8 +160,8 @@ namespace WindProfile
         for (int i = 0; i < N; ++i) meanEl += beams[i].dir->elevation() * DEG_TO_RAD;
         meanEl /= N;
         const double sinEl = std::sin(meanEl);
-        auto result = makeFrame(beams[0].ws, sinEl, nGates);
-        if (!result) return {};
+        if (!(sinEl > 0.0)) return {};
+        std::array<std::optional<LinAlg::Vec3>, Spec::rangeGateCount> winds{};
         const double *pinvU = Pinv.data() + 0 * N;
         const double *pinvV = Pinv.data() + 1 * N;
         const double *pinvW = Pinv.data() + 2 * N;
@@ -155,21 +179,18 @@ namespace WindProfile
                 vk += pinvV[i] * vr;
                 wk += pinvW[i] * vr;
             }
-            result->winds[k] = valid ? std::optional<LinAlg::Vec3>(std::in_place, uk, vk, wk) : std::nullopt;
+            winds[k] = valid ? std::optional<LinAlg::Vec3>(std::in_place, uk, vk, wk) : std::nullopt;
         }
-        return result;
+        return std::make_shared<const VerticalWindProfileUnit<Spec>>(
+            at, meanEl / DEG_TO_RAD, std::move(winds));
     }
     } // namespace detail
 
-    // 高度网格由斜距网格换算：起点 × sin(平均仰角)、门距 × sin(平均仰角)。平均仰角不在水平面之上时返回空。
-    [[nodiscard]] inline VerticalWindProfilePtr
+    // Spec 确定数组长度和斜距轴；先完成所有门的计算，再一次性构造不可变整帧。
+    template<DAQChannelSpec Spec>
+    [[nodiscard]] std::shared_ptr<const VerticalWindProfileUnit<Spec>>
     Calc(std::span<const Input> beams, std::chrono::system_clock::time_point at)
     {
-        return detail::solve(beams, [=](const LinearArray<double> &ranges, double sinEl, std::size_t count)
-                                        -> std::shared_ptr<VerticalWindProfileUnit> {
-            if (!(sinEl > 0.0)) return {};
-            return std::make_shared<VerticalWindProfileUnit>(VerticalWindProfileUnit{
-                at, LinearArray<std::optional<LinAlg::Vec3>>(ranges.start * sinEl, ranges.step * sinEl, std::vector<std::optional<LinAlg::Vec3>>(count))});
-        });
+        return detail::solve<Spec>(beams, at);
     }
 } // namespace WindProfile

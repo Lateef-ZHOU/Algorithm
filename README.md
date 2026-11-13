@@ -2,7 +2,11 @@
 
 ## 墙钟环形历史（2026-11-13 用户定）
 
-`VerticalWindProfileUnit` 和只读帧份额放在 `WindProfile.h` 的反演算法之前，删除独立 `VerticalWindProfile.h`。每帧仍包含墙钟时刻、独立的高度起点/步进和可缺测 ENU 层数组，反演、插值及数据布局不变。该头使用标准容器，不因合并引入 Qt 依赖。
+`DAQChannelSpec.h` 定义 `WallClockArray<T,N>` 和 `VerticalWindProfileUnit<Spec>`。前者私有继承 `std::array<const T,N>`，墙钟时间也是 const；后者公开继承具体 Spec 和墙钟数组，固定每门一个 `optional<Vec3>`，并保存 const 平均高度角。高度由规格斜距乘以高度角的正弦得到，不另存高度数组。对象可复制/移动构造，但不能赋值或修改元素；借用接口只接受左值。`ImmutableWallClockFrame` 要求时间成员类型为 const 墙钟时间，原 `WallClockElement` 不变。
+
+`WindProfile::Calc<Spec>` 校验输入网格匹配静态规格，在局部数组完成全部反演后一次构造 `shared_ptr<const VerticalWindProfileUnit<Spec>>`。缺测仍为 nullopt，静风仍为有效零向量。历史环覆盖共享指针，不覆盖不可变帧对象；取出的共享指针可独立保活，单纯借用的 span/迭代器不保活。
+
+绘图、QML 和异构通道保存边界通过 `shareWindProfile` 取得 `VerticalWindProfilePtr`（只读 `WindProfileView`）。视图持有原帧份额及时间/高度轴、只读 span，风矢量数组不复制；这是一次边界视图分配，非每层分配。直接构造视图要求非空份额，工厂对空份额返回空。虚拟风场不是采集通道，独立使用 `WindField::Frame` 的 const 高度网格和 const 时间，计算完构造整帧，再进入同一消费边界。算法数据类型不引入 Qt。
 
 `WallClockHistory<T, TimeOf>` 使用 Boost.CircularBuffer 1.88：构造指定正容量，首条直接接收；此后仅接收严格晚于末条的元素，重复/倒退时间返回 false 且不改环。成功追加返回 true，未满填充，满后覆盖最旧元素。`WallClockElement` 在编译期要求时间提取结果为 `std::chrono::system_clock::time_point`；支持值、只读帧份额及复合场景，不另存时间副本。
 
@@ -176,7 +180,7 @@ target_link_libraries(my_app PRIVATE Lidar::Algorithm)
 
 `LinearArray<T>`（`LinearArray.h`）继承 `std::vector<T>`，另带 `start`、`step`：第 i 个元素位于 `positionAt(i) = start + i·step`；`hasValidAxis()` 要求两者有限且步长为正，`sameAxis()` 比较起点、步长与个数。凡是传达"等间隔位置 + 逐点数值"的签名都用它表达。
 
-- `VerticalWindProfileUnit{at, LinearArray<std::optional<Vec3>> winds}`：第 i 层高度 = `winds.positionAt(i)`；`WallClockHistory` 提供通用墙钟整帧环。
+- `VerticalWindProfileUnit<Spec>`：固定 const 风矢量数组、const 时间和高度角；`WindProfileView` 提供共享保活的只读消费视图，`WallClockHistory` 持有整帧份额。
 - `WindProfile::Input{dir, LinearArray<double> ws}`：`ws` 的轴是斜距。`Calc(beams, at)` 要求各束同一斜距网格，高度起点与层距 = 斜距起点与门距 × sin(平均仰角)。
 - `RadialWindCalculation::Result` 为逐门 `std::vector<double>`，距离轴由调用方的通道规格给出。
 - 斜距约定：起点由各卡通道规格显式给出（现有各卡第 0 门在 0 m）；`LidarForward::Detector` 只有门起点与门距两个数，就地按 起点 + k·门距 计算。`RangeGate.h` 已删除。
@@ -194,3 +198,5 @@ target_link_libraries(my_app PRIVATE Lidar::Algorithm)
 公开文件直接放在 `include/`，引用时使用文件名，不再携带原单仓库的业务目录前缀。CMake 目标名称、C++ 类型和 QML 模块名保持不变；使用方须同步更新头文件路径及固定依赖版本。
 
 目录整理验证（2026-11-03）：Windows Qt 6.11.2 / MSVC：公开头独立编译、CTest 1/1 通过。本轮通过本地源码覆盖验证，固定依赖同步更新到本地提交；尚未推送，不代表已验证远端拉取。
+
+本轮 Windows/MSVC Release 验证：5/5 通过，包含不可变整帧的编译期约束、数组不复制的共享视图与历史替换生命周期验证；独立头文件构建通过。暂未推送。

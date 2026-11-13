@@ -1,0 +1,50 @@
+#include "WindProfile.h"
+#include "WallClockHistory.h"
+#include <cassert>
+#include <type_traits>
+
+struct Spec {
+    static constexpr const char *name = "immutable-test";
+    static constexpr int rangeGateCount = 3, frequencyBinCount = 2;
+    static constexpr double rangeStartM = 30, rangeStepM = 15;
+    static constexpr double frequencyStartMHz = 79, frequencyStepMHz = 1;
+    static constexpr double wavelengthM = 1.55e-6, zeroWindMHz = 80;
+};
+using Frame = VerticalWindProfileUnit<Spec>;
+static_assert(ImmutableWallClockFrame<Frame>);
+static_assert(std::derived_from<Frame, Spec>);
+static_assert(std::derived_from<Frame, WallClockArray<std::optional<LinAlg::Vec3>, 3>>);
+static_assert(std::is_const_v<decltype(Frame::at)>);
+static_assert(std::is_const_v<decltype(Frame::elevationDeg)>);
+static_assert(std::same_as<decltype(std::declval<Frame&>()[0]), const std::optional<LinAlg::Vec3>&>);
+static_assert(std::is_copy_constructible_v<Frame> && std::is_move_constructible_v<Frame>);
+static_assert(!std::is_copy_assignable_v<Frame> && !std::is_move_assignable_v<Frame>);
+template<class T> concept RvalueBorrow = requires(T&& frame) { std::move(frame).values(); };
+static_assert(!RvalueBorrow<Frame>);
+struct MutableTime { std::chrono::system_clock::time_point at; };
+static_assert(!ImmutableWallClockFrame<MutableTime>);
+static constexpr auto timeOf = [](const auto &frame) { return frame->at; };
+static_assert(WallClockElement<std::shared_ptr<const Frame>, timeOf>);
+int main()
+{
+    const auto at = std::chrono::system_clock::time_point(std::chrono::seconds(100));
+    std::array<std::optional<LinAlg::Vec3>, 3> values{LinAlg::Vec3(3,4,1), std::nullopt, LinAlg::Vec3::Zeros()};
+    auto first = std::make_shared<const Frame>(at, 30.0, values);
+    const auto *data = first->values().data();
+    values[0] = LinAlg::Vec3(9,9,9);
+    if ((*first)[0]->x() != 3 || (*first)[1] || !(*first)[2] || (*first)[2]->x() != 0) return 1;
+    if (std::abs(first->heightAt(2) - 30) > 1e-12) return 2;
+    std::weak_ptr<const Frame> weak = first;
+    auto view = shareWindProfile(first);
+    if (view->winds.data() != data || view->at != at || view->winds.size() != 3) return 3;
+    WallClockHistory<std::shared_ptr<const Frame>, timeOf> history(1);
+    history.append(first);
+    first.reset();
+    history.append(std::make_shared<const Frame>(at + std::chrono::seconds(1), 60.0, values));
+    if (weak.expired() || view->winds[0]->x() != 3 || history.back()->elevationDeg != 60) return 4;
+    view.reset();
+    if (!weak.expired()) return 5;
+    if (history.extract(at, at + std::chrono::seconds(1)).size() != 1) return 6;
+    if (shareWindProfile(std::shared_ptr<const Frame>{})) return 7;
+    return 0;
+}

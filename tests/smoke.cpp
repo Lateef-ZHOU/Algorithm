@@ -13,7 +13,6 @@
 #include "RadialWind.h"
 #include "WindProfile.h"
 #include "WallClockHistory.h"
-#include "WindField.h"
 #include "LidarForward.h"
 #include "SO3.h"
 #include "GimbalModel.h"
@@ -220,11 +219,11 @@ bool modelStorageTransfer()
         && moved.axis(0).value() == 15.0 && moved.axis(1).value() == -20.0;
 }
 
-template<int Gates>
+template<int Gates, int Start = 0, int Step = 15>
 struct ProfileSpec {
     static constexpr const char *name = "test";
     static constexpr int rangeGateCount = Gates, frequencyBinCount = 1;
-    static constexpr double rangeStartM = 0, rangeStepM = 15, frequencyStartMHz = 0, frequencyStepMHz = 1;
+    static constexpr double rangeStartM = Start, rangeStepM = Step, frequencyStartMHz = 0, frequencyStepMHz = 1;
     static constexpr double wavelengthM = 1.55e-6, zeroWindMHz = 80;
 };
 
@@ -232,25 +231,27 @@ int main(int argc, char **argv)
 {
     QCoreApplication app(argc, argv);
     const auto now = std::chrono::system_clock::now();
-    auto frameOwner = std::make_shared<WindField::Frame>(now, 100.0, 25.0, std::vector<std::optional<LinAlg::Vec3>>{LinAlg::Vec3{1.0, 2.0, 3.0}});
+    using Frame = VerticalWindProfileUnit<ProfileSpec<1, 100, 25>>;
+    auto frameOwner = std::make_shared<Frame>(now, 90.0);
+    (*frameOwner)[0] = LinAlg::Vec3{1,2,3};
     auto &frame = *frameOwner;
-    if (!frame.hasValidGrid() || frame.winds.positionAt(0) != 100.0 || frame.at != now) return 1;
+    if (!WindProfile::hasValidGrid(frame) || frame.heightStartM() != 100.0 || frame.at != now) return 1;
     const WorldModel world(35.0, 60.0);
     const WorldPoseHistory history{{now, world}};
     if (history.front().first != now) return 2;
-    WallClockHistory<std::shared_ptr<const WindField::Frame>, [](const std::shared_ptr<const WindField::Frame> &profile) { return profile->at; }> history2(2);
-    auto column = std::shared_ptr<const WindField::Frame>(std::move(frameOwner));
-    std::weak_ptr<const WindField::Frame> old = column;
+    WallClockHistory<std::shared_ptr<const Frame>, [](const std::shared_ptr<const Frame> &profile) { return profile->at; }> history2(2);
+    auto column = std::shared_ptr<const Frame>(std::move(frameOwner));
+    std::weak_ptr<const Frame> old = column;
     history2.append(column);
     if (history2.at(0).get() != column.get()) return 3;
     column.reset();
-    history2.append(std::make_shared<const WindField::Frame>(
-        now + std::chrono::seconds(1), 40.0, 10.0, std::vector<std::optional<LinAlg::Vec3>>{LinAlg::Vec3{1, 0, 0}}));
+    history2.append(std::make_shared<const Frame>(
+        now + std::chrono::seconds(1), 90.0));
     if (history2.size() != 2 || old.expired()) return 4;
-    history2.append(std::make_shared<const WindField::Frame>(
-        now + std::chrono::seconds(2), 50.0, 10.0, std::vector<std::optional<LinAlg::Vec3>>{LinAlg::Vec3{2, 0, 0}}));
-    if (history2.size() != 2 || !old.expired() || history2.at(0)->winds.positionAt(0) != 40
-        || history2.back()->winds.positionAt(0) != 50) return 5;
+    history2.append(std::make_shared<const Frame>(
+        now + std::chrono::seconds(2), 90.0));
+    if (history2.size() != 2 || !old.expired() || history2.at(0)->at != now + std::chrono::seconds(1)
+        || history2.back()->at != now + std::chrono::seconds(2)) return 5;
     const LinearArray<double> axis(10, 15, {0, 0, 0, 0});
     if (axis.positionAt(3) != 55 || !axis.hasValidAxis() || LinearArray<double>(0, 0).hasValidAxis()
         || !axis.sameAxis(LinearArray<int>(10, 15, {1, 2, 3, 4})) || axis.sameAxis(LinearArray<double>(10, 15, {0}))) return 6;
@@ -299,13 +300,16 @@ int main(int argc, char **argv)
         || cross.x() != -3 || cross.y() != 6 || cross.z() != -3
         || LinAlg::Vec3::dot(a, b) != 32 || a.norm2() != 14
         || std::abs(a.norm() - std::sqrt(14.0)) > 1e-12) return 16;
-    const WindField::Frame hole{now, 0, 10, {a, std::nullopt, b}};
-    if (!hole.windAt(0) || hole.windAt(5) || hole.windAt(10) || hole.windAt(15)
-        || !hole.windAt(20) || hole.windAt(0)->x() != 1 || hole.windAt(20)->z() != 6) return 17;
-    const auto still = WindField::uniform(now, 0, 10, 2, 0, 0);
-    if (!still->windAt(5) || !zero(*still->windAt(5))) return 18;
-    const WindField::Frame ramp{now, 0, 10, {a, b}};
-    if (!ramp.windAt(5) || ramp.windAt(5)->x() != 2.5 || ramp.windAt(5)->z() != 4.5) return 19;
+    VerticalWindProfileUnit<ProfileSpec<3, 0, 10>> hole(now, 90);
+    hole[0] = a; hole[2] = b;
+    if (!WindProfile::windAt(hole, 0) || WindProfile::windAt(hole, 5) || WindProfile::windAt(hole, 10) || WindProfile::windAt(hole, 15)
+        || !WindProfile::windAt(hole, 20) || WindProfile::windAt(hole, 0)->x() != 1 || WindProfile::windAt(hole, 20)->z() != 6) return 17;
+    VerticalWindProfileUnit<ProfileSpec<2, 0, 10>> still(now, 90);
+    still.fill(LinAlg::Vec3::Zeros());
+    if (!WindProfile::windAt(still, 5) || !zero(*WindProfile::windAt(still, 5))) return 18;
+    VerticalWindProfileUnit<ProfileSpec<2, 0, 10>> ramp(now, 90);
+    ramp[0] = a; ramp[1] = b;
+    if (!WindProfile::windAt(ramp, 5) || WindProfile::windAt(ramp, 5)->x() != 2.5 || WindProfile::windAt(ramp, 5)->z() != 4.5) return 19;
     // 非对称矩阵覆盖行优先索引、乘法、转置和求逆，避免对角矩阵掩盖行列颠倒。
     const LinAlg::Mat3 matrix(1, 2, 3, 0, 1, 4, 5, 6, 0);
     const LinAlg::Mat3 other(2, 0, 1, 1, 3, 0, 0, 2, 4);

@@ -1,6 +1,7 @@
 #pragma once
 #include "ObjectPolicy.h"
 #include <cmath>
+#include <cstddef>
 #include <numbers>
 #include <optional>
 #include <span>
@@ -36,6 +37,34 @@ namespace WindProfile
         std::optional<WorldModel> dir;
         LinearSeriesPtr ws; ///< 该波束逐门径向风速；轴为斜距（第 k 门 = ws->positionAt(k)，米）
     };
+
+    // 按高度采样原帧；网格有限且步长为正，覆盖外取端值，邻点缺测时不插值。
+    template<DAQChannelSpec Spec>
+    [[nodiscard]] bool hasValidGrid(const VerticalWindProfileUnit<Spec> &frame) noexcept
+    {
+        const double start = frame.heightStartM(), step = frame.heightStepM();
+        return std::isfinite(start) && std::isfinite(step) && step > 0.0
+            && std::isfinite(start + step * (frame.size() - 1));
+    }
+
+    template<DAQChannelSpec Spec>
+    [[nodiscard]] std::optional<LinAlg::Vec3> windAt(const VerticalWindProfileUnit<Spec> &frame,
+                                                   const double heightM) noexcept
+    {
+        if (!hasValidGrid(frame) || !std::isfinite(heightM)) return std::nullopt;
+        const double start = frame.heightStartM(), step = frame.heightStepM();
+        if (heightM <= start || frame.size() == 1) return frame.front();
+        if (heightM >= start + step * (frame.size() - 1)) return frame.back();
+        const double position = (heightM - start) / step;
+        const auto low = static_cast<std::size_t>(position);
+        if (low >= frame.size() - 1) return frame.back();
+        // 与正向高度映射一致，避免小数步长使节点被误当作插值。
+        if (heightM == start + step * low) return frame[low];
+        if (heightM == start + step * (low + 1)) return frame[low + 1];
+        const double fraction = position - static_cast<double>(low);
+        if (!frame[low] || !frame[low + 1]) return std::nullopt;
+        return *frame[low] * (1.0 - fraction) + *frame[low + 1] * fraction;
+    }
 
     // 反演直接生成带到料时刻的只读整帧；层数组属于该帧，失败返回空份额。
     template<DAQChannelSpec Spec>

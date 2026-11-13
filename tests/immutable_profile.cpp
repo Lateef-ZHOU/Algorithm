@@ -1,6 +1,5 @@
 #include "WindProfile.h"
 #include "WallClockHistory.h"
-#include "WindField.h"
 #include <type_traits>
 #include <utility>
 
@@ -24,8 +23,7 @@ static_assert(!std::is_copy_constructible_v<Spectrum<Spec>> && !std::is_move_con
 static_assert(!std::is_copy_assignable_v<Spectrum<Spec>>);
 static_assert(!std::is_copy_constructible_v<RadialWind<Spec>> && !std::is_move_constructible_v<RadialWind<Spec>>);
 static_assert(!std::is_copy_assignable_v<RadialWind<Spec>>);
-static_assert(!std::is_copy_constructible_v<WindField::Frame> && !std::is_copy_assignable_v<WindField::Frame>);
-static_assert(StationaryObject<WindField::Frame>);
+static_assert(StationaryObject<Frame>);
 static_assert(std::derived_from<Frame, Spec>);
 static_assert(std::derived_from<Frame, std::array<std::optional<LinAlg::Vec3>, 3>>);
 static_assert(std::is_const_v<decltype(Frame::at)>);
@@ -67,9 +65,9 @@ int main()
     if (!weak.expired()) return 5;
     if (history.extract(at, at + std::chrono::seconds(1)).size() != 1) return 6;
     if (std::shared_ptr<const Frame>{}) return 7;
-    auto source = std::make_unique<WindField::Frame>(at, 0, 1, std::vector<std::optional<LinAlg::Vec3>>{LinAlg::Vec3{1,2,3}});
-    const auto *dynamicData = source->winds.data();
+    auto source = std::make_unique<Frame>(at, 90.0);
+    const auto *dynamicData = source->data();
     auto target = std::move(source);
-    if (target->winds.data() != dynamicData) return 10;
+    if (target->data() != dynamicData) return 10;
     return 0;
 }

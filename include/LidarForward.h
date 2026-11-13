@@ -1,4 +1,5 @@
 #pragma once
+#include "WindProfile.h"
 #include "ObjectPolicy.h"
 #include <limits>
 #include <algorithm>
@@ -94,7 +95,7 @@ namespace LidarForward
     {
         const LinAlg::Vec3 d = beamVector(beam);
         const double range = gateStartM + gate * gateSpacingM;
-        const auto wind = field.windAt(range * d.z());
+        const auto wind = WindProfile::windAt(field, range * d.z());
         return wind ? LinAlg::Vec3::dot(*wind, d) : std::numeric_limits<double>::quiet_NaN();
     }
 

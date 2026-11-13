@@ -2,7 +2,6 @@
 #include "DAQChannelSpec.h"
 #include "WallClockHistory.h"
 #include "LinearArray.h"
-#include "WindField.h"
 #include <memory>
 #include <type_traits>
 

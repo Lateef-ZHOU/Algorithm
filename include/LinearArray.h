@@ -1,5 +1,7 @@
 #pragma once
+#include "ObjectPolicy.h"
 #include <cmath>
+#include <memory>
 #include <cstddef>
 #include <span>
 #include <utility>
@@ -14,6 +16,7 @@ struct LinearArray : std::vector<T>
     double step = 0.0;
 
     LinearArray() = default;
+    DISABLE_COPY_MOVE(LinearArray)
     LinearArray(const double start, const double step, std::vector<T> values = {})
         : std::vector<T>(std::move(values)), start(start), step(step) {}
 
@@ -48,6 +51,7 @@ struct LinearArray2D : std::vector<T>
     double columnStep = 0.0;
 
     LinearArray2D() = default;
+    DISABLE_COPY_MOVE(LinearArray2D)
     LinearArray2D(const int rows, const int columns, const double rowStart, const double rowStep, const double columnStart,
                   const double columnStep, std::vector<T> values = {})
         : std::vector<T>(std::move(values)), rows(rows), columns(columns), rowStart(rowStart), rowStep(rowStep),
@@ -83,3 +87,9 @@ struct LinearArray2D : std::vector<T>
         return std::span<const T>(this->data() + index * static_cast<std::size_t>(columns), static_cast<std::size_t>(columns));
     }
 };
+
+// 完成数据跨线程/Qt 边界只转交只读份额；同步算法入口继续借用 const 引用。
+using LinearSeriesPtr = std::shared_ptr<const LinearArray<double>>;
+using LinearSpectrumPtr = std::shared_ptr<const LinearArray2D<double>>;
+static_assert(StationaryObject<LinearArray<double>>);
+static_assert(StationaryObject<LinearArray2D<double>>);

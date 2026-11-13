@@ -1,4 +1,5 @@
 #pragma once
+#include "ObjectPolicy.h"
 
 #include <array>
 #include <concepts>
@@ -74,8 +75,7 @@ struct VerticalWindProfileUnit : public Spec,
 
     constexpr VerticalWindProfileUnit(std::chrono::system_clock::time_point time, double elevation)
         : std::array<std::optional<LinAlg::Vec3>, Spec::rangeGateCount>{}, at(time), elevationDeg(elevation) {}
-    VerticalWindProfileUnit(const VerticalWindProfileUnit &) = delete;
-    VerticalWindProfileUnit &operator=(const VerticalWindProfileUnit &) = delete;
+    DISABLE_COPY_MOVE(VerticalWindProfileUnit)
 
     [[nodiscard]] constexpr std::span<const std::optional<LinAlg::Vec3>, Spec::rangeGateCount> values() const & noexcept
     { return std::span<const std::optional<LinAlg::Vec3>, Spec::rangeGateCount>(this->data(), this->size()); }
@@ -100,8 +100,7 @@ public:
     constexpr RadialWind() noexcept(std::is_nothrow_default_constructible_v<Spec>)
         : std::array<double, static_cast<std::size_t>(Spec::rangeGateCount)>{} {}
 
-    RadialWind(const RadialWind &) = delete;
-    RadialWind &operator=(const RadialWind &) = delete;
+    DISABLE_COPY_MOVE(RadialWind)
 
     using std::array<double, static_cast<std::size_t>(Spec::rangeGateCount)>::operator[];
 };
@@ -117,8 +116,7 @@ public:
     constexpr Spectrum() noexcept(std::is_nothrow_default_constructible_v<Spec>)
         : std::array<double, static_cast<std::size_t>(Spec::rangeGateCount) * Spec::frequencyBinCount>{} {}
 
-    Spectrum(const Spectrum &) = delete;
-    Spectrum &operator=(const Spectrum &) = delete;
+    DISABLE_COPY_MOVE(Spectrum)
 
     using std::array<double, static_cast<std::size_t>(Spec::rangeGateCount) * Spec::frequencyBinCount>::operator[];
 

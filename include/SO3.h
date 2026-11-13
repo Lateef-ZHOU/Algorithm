@@ -1,4 +1,5 @@
 #pragma once
+#include "ObjectPolicy.h"
 #include <algorithm>
 #include <cmath>
 
@@ -82,3 +83,4 @@ private:
     explicit constexpr SO3(const LinAlg::Mat3 &m) noexcept : LinAlg::Mat3(m) {}
 };
 
+static_assert(ValueObject<SO3>);

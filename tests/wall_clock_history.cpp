@@ -85,17 +85,14 @@ int main()
     check(history.append({time(9), 90}), "resume above last accepted timestamp");
     check(values(6, 9) == std::vector<int>({50, 70, 80, 90}), "next accepted sample evicts only oldest");
 
-    History moved(std::move(history));
-    check(moved.size() == 4 && moved.extract(time(7), time(8)).size() == 2
-          && moved.at(0).value == 50 && moved.back().value == 90, "move construction preserves history and extraction");
-    history = History(2);
-    history.append({time(10), 100});
-    check(history.size() == 1 && history.back().value == 100, "moved source accepts append after reassignment");
-    history = std::move(moved);
-    check(values(6, 9) == std::vector<int>({50, 70, 80, 90}), "move assignment preserves wrapped history");
-    moved = History(1);
-    moved.append({time(11), 110});
-    check(moved.back().value == 110, "move-assigned source restored by reassignment");
+    static_assert(StationaryObject<History>);
+    auto owner = std::make_unique<History>(2);
+    owner->append({time(10), 100});
+    const auto *address = &owner->at(0);
+    const auto borrowed = owner->extract(time(10), time(10));
+    auto nextOwner = std::move(owner);
+    check(!owner && &nextOwner->at(0) == address && &*borrowed.begin() == address,
+          "pointer transfer preserves history object and borrowed range");
 
     using Frame = std::shared_ptr<const Sample>;
     WallClockHistory<Frame, [](const Frame &frame) { return frame->at; }> frames(1);

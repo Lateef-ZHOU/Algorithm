@@ -180,9 +180,9 @@ target_link_libraries(my_app PRIVATE Lidar::Algorithm)
 
 `LinearArray<T>`（`LinearArray.h`）继承 `std::vector<T>`，另带 `start`、`step`：第 i 个元素位于 `positionAt(i) = start + i·step`；`hasValidAxis()` 要求两者有限且步长为正，`sameAxis()` 比较起点、步长与个数。凡是传达"等间隔位置 + 逐点数值"的签名都用它表达。
 
-- `VerticalWindProfileUnit<Spec>`：固定 const 风矢量数组、const 时间和高度角；`WindProfileView` 提供共享保活的只读消费视图，`WallClockHistory` 持有整帧份额。
-- `WindProfile::Input{dir, LinearArray<double> ws}`：`ws` 的轴是斜距。`Calc(beams, at)` 要求各束同一斜距网格，高度起点与层距 = 斜距起点与门距 × sin(平均仰角)。
-- `RadialWindCalculation::Result` 为逐门 `std::vector<double>`，距离轴由调用方的通道规格给出。
+- `VerticalWindProfileUnit<Spec>`：固定风矢量数组、const 时间和高度角；构建期间原地填充，完成后共享只读帧；`WindProfileView` 提供共享保活的只读消费视图，`WallClockHistory` 持有整帧份额。
+- `WindProfile::Input{dir, LinearSeriesPtr ws}`：`ws` 的轴是斜距。`Calc(beams, at)` 要求各束同一斜距网格，高度起点与层距 = 斜距起点与门距 × sin(平均仰角)。
+- `RadialWindCalculation::Result` 持有两份只读 `LinearSeriesPtr`，每份包含逐门数值和斜距轴，空结果以非空指针指向空数组表示。
 - 斜距约定：起点由各卡通道规格显式给出（现有各卡第 0 门在 0 m）；`LidarForward::Detector` 只有门起点与门距两个数，就地按 起点 + k·门距 计算。`RangeGate.h` 已删除。
 
 2026-11-10 验证：Windows / MSVC / Qt 6.11.2，build-1110 Release /W4 /WX 零诊断、公开头独立编译、CTest 1/1。
@@ -201,8 +201,23 @@ target_link_libraries(my_app PRIVATE Lidar::Algorithm)
 
 本轮 Windows/MSVC Release 验证：5/5 通过，包含不可变整帧的编译期约束、数组不复制的共享视图与历史替换生命周期验证；独立头文件构建通过。暂未推送。
 
-## 2026-11-13：最终帧内填充与大数组禁拷贝（用户定）
+## 对象操作约束（2026-11-13 用户定）
 
-Spectrum、RadialWind、VerticalWindProfileUnit 显式删除复制构造和复制赋值，也不提供逐元素搬运的移动操作；在最终地址构造和填充。WindField::Frame 与 WallClockHistory 同样显式禁拷贝，保留能转移动态缓冲的移动操作。使用标准 C++ 的 = delete 表达 DISABLE_COPY 语义，不引入 Qt 宏。小值类型 Vec3 和既有动态传输类型 LinearArray/LinearArray2D 本轮不改。
+`ObjectPolicy.h` 不依赖 Qt，提供 `DISABLE_COPY(Type)`、`DISABLE_MOVE(Type)`、`DISABLE_COPY_MOVE(Type)`。它们删除对应构造和赋值操作，不改变访问区，不生成构造、析构或额外状态。
 
-Windows/MSVC Release 与公开头独立编译通过，Algorithm CTest 5/5。新增编译期禁拷贝/固定帧禁移动断言，验证可写元素、const 元数据、共享发布时数组地址不变、动态风场移动时缓冲地址不变，以及历史覆盖后的保活。未推送，未做 Linux 实测。
+- `ValueObject<T>`：检查类可析构、可复制构造/赋值、可移动构造/赋值；移动表达式允许退化为复制。小数学值、配置值和指针结果包使用这一类。
+- `StationaryObject<T>`：检查类可析构，复制和移动的构造/赋值全部不可用。大数据对象在最终地址构建，通过 `unique_ptr` 转交所有权，或完成后通过 `shared_ptr<const T>` 发布。
+- concept 无法检查函数体或证明它写成 `= default`；默认特殊成员的源码要求仍靠审查。`ValueObject` 不强求无参构造：例如 `Joint` 必须给出转轴。构造/析构是否平凡、移动是否 `noexcept` 不是这两个 concept 的承诺。
+
+`Vec3`、`Mat3`、`SO3`、`Joint`、具体姿态模型、拟合参数、标定输入/结果和前向模型配置已接入值类型断言。`GimbalModel` 是受保护的基类，通过具体模型检查其可用操作。只读构造的 `GaussFit` 与 `WindProfileView`（含层视图）归为固定对象。
+
+`Spectrum<Spec>`、`RadialWind<Spec>`、`VerticalWindProfileUnit<Spec>`、`LinearArray<T>`、`LinearArray2D<T>`、`WindField::Frame` 和 `WallClockHistory` 全部禁止复制与移动。模板通过测试中的具体实例检查；算法循环仍按元素填充，数组和缺测语义不变。标准容器作为构建缓冲可以移动；不得通过显式基类转换绕过派生对象的禁令复制整帧。
+
+旧传输数组同步迁移：`LinearSpectrumPtr` / `LinearSeriesPtr` 是只读共享份额，Qt/QML 登记仍归消费边界。DAQ 通道、风反演输入、绘图信号及保存路径传份额或同步借用，不再按值搬运大数组。`WindField` 工厂直接构建最终帧并返回只读份额。发布后不得保留可写别名并继续修改。
+
+历史本体不再移动；需要改变容量时新建历史并替换所有者指针。借用不保活，追加/销毁前结束使用；移动所有者指针不移动对象，原借用仅在该对象继续存活期间有效。
+
+验证记录见下文；本轮不推送。
+
+2026-11-13 本轮验证：Windows/MSVC Release 构建及公开头独立编译通过；build-1110 中 CTest 6/6 通过。使用本地源码依赖，未验证 Linux 或远端拉取；暂不推送。
+

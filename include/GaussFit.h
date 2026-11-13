@@ -1,4 +1,5 @@
 #pragma once
+#include "ObjectPolicy.h"
 #include <cmath>
 #include <cstddef>
 #include <span>
@@ -22,6 +23,7 @@
 class GaussFit
 {
 public:
+    DISABLE_COPY_MOVE(GaussFit)
     struct Params
     {
         double A = 1.0;  ///< 峰幅值
@@ -213,3 +215,6 @@ private:
         return {A, x0, std::abs(w), d};
     }
 };
+
+static_assert(StationaryObject<GaussFit>);
+static_assert(ValueObject<GaussFit::Params>);

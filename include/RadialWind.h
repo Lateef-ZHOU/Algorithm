@@ -1,4 +1,5 @@
 #pragma once
+#include "ObjectPolicy.h"
 #include <cmath>
 #include <numbers>
 #include <vector>
@@ -29,8 +30,8 @@ namespace RadialWindCalculation
 // 一帧的两列产物：轴取功率谱的行轴（斜距）。
 struct Result
 {
-    LinearArray<double> ws;  ///< 每门径向风速（m/s）
-    LinearArray<double> cnr; ///< 每门 CNR（dB）
+    LinearSeriesPtr ws = std::make_shared<const LinearArray<double>>();  ///< 每门径向风速（m/s）
+    LinearSeriesPtr cnr = std::make_shared<const LinearArray<double>>(); ///< 每门 CNR（dB）
 };
 
 // spectrum 行 = 距离门、列 = 频点（列轴单位 MHz）。峰位按列轴换成频率，减零风速参考后乘 λ/2 系数得风速。
@@ -49,10 +50,10 @@ calculate(const S &spectrum, const int rangeGateCount, const int frequencyBinCou
         return {};
     const double slope = frequencyStepMHz * metersPerSecondPerMHz;
     const double intercept = (frequencyStartMHz - zeroWindMHz) * metersPerSecondPerMHz;
-    Result result{LinearArray<double>(rangeStartM, rangeStepM, std::vector<double>(rangeGateCount)),
-                  LinearArray<double>(rangeStartM, rangeStepM, std::vector<double>(rangeGateCount))};
-    double *const wsOut = result.ws.data(); // 循环前取写指针，omp 体内只按下标写
-    double *const cnrOut = result.cnr.data();
+    auto ws = std::make_shared<LinearArray<double>>(rangeStartM, rangeStepM, std::vector<double>(rangeGateCount));
+    auto cnr = std::make_shared<LinearArray<double>>(rangeStartM, rangeStepM, std::vector<double>(rangeGateCount));
+    double *const wsOut = ws->data(); // 循环前取写指针，omp 体内只按下标写
+    double *const cnrOut = cnr->data();
 #pragma omp parallel for
     for (int row = 0; row < rangeGateCount; ++row)
     {
@@ -62,7 +63,7 @@ calculate(const S &spectrum, const int rangeGateCount, const int frequencyBinCou
         wsOut[row] = p.x0 * slope + intercept;
         cnrOut[row] = noise > 1e-30 ? 10.0 * std::log10(signal / noise) : 0.0;
     }
-    return result;
+    return {std::move(ws), std::move(cnr)};
 }
 } // namespace detail
 
@@ -88,3 +89,5 @@ template<DAQChannelSpec Spec>
                              metersPerSecondPerMHz, zeroWindMHz);
 }
 } // namespace RadialWindCalculation
+
+static_assert(ValueObject<RadialWindCalculation::Result>);

@@ -1,4 +1,5 @@
 #pragma once
+#include "ObjectPolicy.h"
 #include <array>
 #include <cmath>
 #include <optional>
@@ -164,3 +165,6 @@ namespace LinAlg
     // 属旋转层；本头是零几何语义的纯线代。绕基轴的初等旋转不单列：它只是 SO3::exp 的特例
     // （绕 x̂ 转 a ≡ SO3::exp(a·x̂)）。
 } // namespace LinAlg
+
+static_assert(ValueObject<LinAlg::Vec3>);
+static_assert(ValueObject<LinAlg::Mat3>);

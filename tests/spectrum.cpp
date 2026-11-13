@@ -134,9 +134,9 @@ static_assert(!CanCalculate<std::array<double, 34>> && !CanCalculate<std::span<c
 
 bool same(const RadialWindCalculation::Result &a, const RadialWindCalculation::Result &b)
 {
-    return a.ws.sameAxis(b.ws) && a.cnr.sameAxis(b.cnr)
-        && static_cast<const std::vector<double>&>(a.ws) == static_cast<const std::vector<double>&>(b.ws)
-        && static_cast<const std::vector<double>&>(a.cnr) == static_cast<const std::vector<double>&>(b.cnr);
+    return a.ws->sameAxis(*b.ws) && a.cnr->sameAxis(*b.cnr)
+        && static_cast<const std::vector<double>&>(*a.ws) == static_cast<const std::vector<double>&>(*b.ws)
+        && static_cast<const std::vector<double>&>(*a.cnr) == static_cast<const std::vector<double>&>(*b.cnr);
 }
 
 int main()
@@ -164,17 +164,17 @@ int main()
         const double expectedWind = (gate == 0 ? 4.0 : 12.0) * 0.775;
         const double expectedCnr = 10 * std::log10(std::sqrt(2 * std::numbers::pi)
             * (gate + 1) * 100 / (3 * fixed.frequencyBinCount));
-        if (std::abs(baseline.ws[gate] - expectedWind) > 0.01
-            || std::abs(baseline.cnr[gate] - expectedCnr) > 0.01) return 3;
+        if (std::abs((*baseline.ws)[gate] - expectedWind) > 0.01
+            || std::abs((*baseline.cnr)[gate] - expectedCnr) > 0.01) return 3;
     }
     // 无效输入仍返回空产物，不进入行读取。
-    auto shortFrame = owned;
+    LinearArray2D<double> shortFrame(2, 17, 30, 15, 10, 2, std::vector<double>(owned.begin(), owned.end()));
     shortFrame.pop_back();
-    if (!RadialWindCalculation::Calc(shortFrame, 0.775, 18).ws.empty()) return 4;
-    auto invalid = owned;
+    if (!RadialWindCalculation::Calc(shortFrame, 0.775, 18).ws->empty()) return 4;
+    LinearArray2D<double> invalid(2, 17, 30, 15, 10, 2, std::vector<double>(owned.begin(), owned.end()));
     invalid.rowStep = 0;
-    if (!RadialWindCalculation::Calc(invalid, 0.775, 18).ws.empty()) return 5;
+    if (!RadialWindCalculation::Calc(invalid, 0.775, 18).ws->empty()) return 5;
     const LinearArray2D<double> narrow(2, 1, 30, 15, 10, 2, {1, 2});
-    if (!RadialWindCalculation::Calc(narrow, 0.775, 18).ws.empty()) return 6;
+    if (!RadialWindCalculation::Calc(narrow, 0.775, 18).ws->empty()) return 6;
     std::puts("Spectrum: static configuration, existing transport and explicit input checks passed");
 }

@@ -17,7 +17,7 @@ static_assert(!std::is_copy_assignable_v<Spectrum<Spec>>);
 static_assert(!std::is_copy_constructible_v<RadialWind<Spec>> && !std::is_move_constructible_v<RadialWind<Spec>>);
 static_assert(!std::is_copy_assignable_v<RadialWind<Spec>>);
 static_assert(!std::is_copy_constructible_v<WindField::Frame> && !std::is_copy_assignable_v<WindField::Frame>);
-static_assert(std::is_nothrow_move_constructible_v<WindField::Frame>);
+static_assert(StationaryObject<WindField::Frame>);
 static_assert(std::derived_from<Frame, Spec>);
 static_assert(std::derived_from<Frame, std::array<std::optional<LinAlg::Vec3>, 3>>);
 static_assert(std::is_const_v<decltype(Frame::at)>);
@@ -58,9 +58,9 @@ int main()
     if (!weak.expired()) return 5;
     if (history.extract(at, at + std::chrono::seconds(1)).size() != 1) return 6;
     if (shareWindProfile(std::shared_ptr<const Frame>{})) return 7;
-    WindField::Frame source(at, {0, 1, {LinAlg::Vec3{1,2,3}}});
-    const auto *dynamicData = source.winds.data();
-    WindField::Frame target(std::move(source));
-    if (target.winds.data() != dynamicData) return 10;
+    auto source = std::make_unique<WindField::Frame>(at, 0, 1, std::vector<std::optional<LinAlg::Vec3>>{LinAlg::Vec3{1,2,3}});
+    const auto *dynamicData = source->winds.data();
+    auto target = std::move(source);
+    if (target->winds.data() != dynamicData) return 10;
     return 0;
 }

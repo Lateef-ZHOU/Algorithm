@@ -1,4 +1,5 @@
 #pragma once
+#include "ObjectPolicy.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -273,3 +274,7 @@ static_assert(GimbalModelLike<PanTiltModel>);
 
 // 按到料时刻排列的世界指向；采样者按前值保持解释相邻回报之间的区间。
 using WorldPoseHistory = std::vector<std::pair<std::chrono::system_clock::time_point, WorldModel>>;
+
+static_assert(ValueObject<Joint>);
+static_assert(ValueObject<WorldModel>);
+static_assert(ValueObject<PanTiltModel>);

@@ -1,4 +1,5 @@
 #pragma once
+#include "ObjectPolicy.h"
 #include <algorithm>
 #include <cmath>
 #include <numbers>
@@ -9,16 +10,15 @@
 // 场为水平均匀、仅随高度变化；保持 ENU 插值与覆盖外取端值。
 namespace WindField
 {
-    // 虚拟风场高度网格独立于采集通道；禁止复制，移动只转移动态缓冲，发布后只读。
+    // 虚拟风场高度网格独立于采集通道；禁止复制和移动，直接在最终帧内填充，发布后只读。
     struct Frame
     {
         const std::chrono::system_clock::time_point at;
         LinearArray<std::optional<LinAlg::Vec3>> winds;
-        Frame(std::chrono::system_clock::time_point time, LinearArray<std::optional<LinAlg::Vec3>> values)
-            : at(time), winds(std::move(values)) {}
-        Frame(const Frame &) = delete;
-        Frame &operator=(const Frame &) = delete;
-        Frame(Frame &&) noexcept = default;
+        Frame(std::chrono::system_clock::time_point time, double start, double step,
+              std::vector<std::optional<LinAlg::Vec3>> values = {})
+            : at(time), winds(start, step, std::move(values)) {}
+        DISABLE_COPY_MOVE(Frame)
         [[nodiscard]] std::span<const std::optional<LinAlg::Vec3>> values() const & noexcept { return winds; }
         auto values() const && = delete;
         [[nodiscard]] double heightStartM() const noexcept { return winds.start; }
@@ -53,28 +53,30 @@ namespace WindField
         return {-speed * std::sin(rad), -speed * std::cos(rad), vertical};
     }
 
-    [[nodiscard]] inline Frame uniform(const Frame &profile, const double speed,
+    [[nodiscard]] inline std::shared_ptr<const Frame> uniform(const Frame &profile, const double speed,
                                        const double dirDeg, const double vertical = 0.0)
     {
-        return {profile.at, {profile.winds.start, profile.winds.step,
-            std::vector<std::optional<LinAlg::Vec3>>(profile.winds.size(), velocity(speed, dirDeg, vertical))}};
+        return std::make_shared<Frame>(profile.at, profile.winds.start, profile.winds.step,
+            std::vector<std::optional<LinAlg::Vec3>>(profile.winds.size(), velocity(speed, dirDeg, vertical)));
     }
 
     // 两端风由地面参数和每千米增量确定，按目标网格填入 ENU；覆盖外取端值。
-    [[nodiscard]] inline Frame linearShear(const Frame &profile, const double speedAtGround,
+    [[nodiscard]] inline std::shared_ptr<const Frame> linearShear(const Frame &profile, const double speedAtGround,
         const double speedGainPerKm, const double dirAtGroundDeg, const double dirGainPerKm,
         const double topM, const double vertical = 0.0)
     {
-        LinearArray<std::optional<LinAlg::Vec3>> winds(profile.winds.start, profile.winds.step,
+        auto result = std::make_shared<Frame>(profile.at, profile.winds.start, profile.winds.step,
             std::vector<std::optional<LinAlg::Vec3>>(profile.winds.size()));
-        if (!(topM > 0.0) || !std::isfinite(topM)) return {profile.at, std::move(winds)};
+        if (!(topM > 0.0) || !std::isfinite(topM)) return result;
         const double km = topM / 1000.0;
         const auto low = velocity(speedAtGround, dirAtGroundDeg, vertical);
         const auto high = velocity(speedAtGround + speedGainPerKm * km, dirAtGroundDeg + dirGainPerKm * km, vertical);
         for (std::size_t i = 0; i < profile.winds.size(); ++i) {
             const double fraction = std::clamp(profile.winds.positionAt(i) / topM, 0.0, 1.0);
-            winds[i] = low * (1.0 - fraction) + high * fraction;
+            result->winds[i] = low * (1.0 - fraction) + high * fraction;
         }
-        return {profile.at, std::move(winds)};
+        return result;
     }
 }
+
+static_assert(StationaryObject<WindField::Frame>);

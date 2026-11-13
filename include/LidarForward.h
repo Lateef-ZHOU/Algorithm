@@ -1,4 +1,5 @@
 #pragma once
+#include "ObjectPolicy.h"
 #include <limits>
 #include <algorithm>
 #include <cmath>
@@ -138,3 +139,7 @@ namespace LidarForward
         return out;
     }
 } // namespace LidarForward
+
+static_assert(ValueObject<LidarForward::Detector>);
+static_assert(ValueObject<LidarForward::Environment>);
+static_assert(ValueObject<LidarForward::Degradation>);

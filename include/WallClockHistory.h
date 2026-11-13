@@ -1,4 +1,5 @@
 #pragma once
+#include "ObjectPolicy.h"
 #include <algorithm>
 #include <chrono>
 #include <concepts>
@@ -20,8 +21,8 @@ concept WallClockElement = requires(const T &value)
 
 // 按数量保留严格递增的墙钟历史，满后覆盖最旧元素；重复/倒退时间不入环，不删除已有数据。
 // 元素及其时间在入环后须保持有效、只读；线程同步由持有方负责。
-// 移后源对象仅用于销毁或重新赋值；不保证仍有正容量，不向其追加。
-// 所有借用均不保活：追加、赋值、移动或销毁涉及的历史前，须结束其引用、迭代器和范围的使用。
+// 历史本体禁止复制和移动；重建容量时创建新对象并替换所有者指针。
+// 所有借用均不保活：追加或销毁历史前，须结束其引用、迭代器和范围的使用。
 template<class T, auto TimeOf> requires WallClockElement<T, TimeOf>
 class WallClockHistory : private boost::circular_buffer<T>
 {
@@ -30,10 +31,7 @@ public:
     {
         if (capacity == 0) throw std::invalid_argument("History capacity must be positive.");
     }
-    WallClockHistory(const WallClockHistory &) = delete;
-    WallClockHistory &operator=(const WallClockHistory &) = delete;
-    WallClockHistory(WallClockHistory &&) = default;
-    WallClockHistory &operator=(WallClockHistory &&) = default;
+    DISABLE_COPY_MOVE(WallClockHistory)
 
     using boost::circular_buffer<T>::empty;
     using boost::circular_buffer<T>::size;

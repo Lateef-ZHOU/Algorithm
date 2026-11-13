@@ -1,4 +1,5 @@
 #pragma once
+#include "ObjectPolicy.h"
 #include <cmath>
 #include <cstddef>
 #include <numbers>
@@ -123,3 +124,7 @@ public:
                         std::sqrt(sse / static_cast<double>(N)) * (180.0 / std::numbers::pi)};
     }
 };
+
+static_assert(ValueObject<SiteCalibration>);
+static_assert(ValueObject<SiteCalibration::Sample>);
+static_assert(ValueObject<SiteCalibration::Estimate>);

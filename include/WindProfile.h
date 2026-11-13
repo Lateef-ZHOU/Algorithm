@@ -1,4 +1,5 @@
 #pragma once
+#include "ObjectPolicy.h"
 #include <cmath>
 #include <numbers>
 #include <optional>
@@ -21,12 +22,16 @@ struct WindProfileView
     struct Layers : std::span<const std::optional<LinAlg::Vec3>>
     {
         const double start, step;
+        Layers(std::span<const std::optional<LinAlg::Vec3>> values, double first, double spacing)
+            : std::span<const std::optional<LinAlg::Vec3>>(values), start(first), step(spacing) {}
+        DISABLE_COPY_MOVE(Layers)
         [[nodiscard]] double positionAt(std::size_t i) const noexcept { return start + i * step; }
         [[nodiscard]] bool hasValidAxis() const noexcept
         { return std::isfinite(start) && std::isfinite(step) && step > 0.0; }
     };
     const std::chrono::system_clock::time_point at;
     const Layers winds;
+    DISABLE_COPY_MOVE(WindProfileView)
 
     template<ImmutableWallClockFrame Frame>
     explicit WindProfileView(std::shared_ptr<const Frame> frame)
@@ -74,7 +79,7 @@ template<ImmutableWallClockFrame Frame>
 // 一轮 ≥4 个不同方位的波束（各自世界系方位角/高度角 + 一列径向风速），最小二乘解出
 // 固定时间与平均高度角后，直接在最终帧中计算各高度门的 ENU 向量 (u,v,w)。
 //
-// Input 按值持有径向风和朝向；Calc 借用调用方已准备的波束列表，不另存历史。
+// Input 按值持有朝向及径向风的只读共享份额；Calc 借用调用方已准备的波束列表，不另存历史。
 // ============================================================
 namespace WindProfile
 {
@@ -92,7 +97,7 @@ namespace WindProfile
         /// **参考系由类型钉住**：只收 `WorldModel`，由编排层经云台族口 `worldOf` 换好再交——
         /// 收一袋裸数的话，喂进来的若是云台角，基座一歪就指错且不响。
         std::optional<WorldModel> dir;
-        LinearArray<double> ws; ///< 该波束逐门径向风速；轴为斜距（第 k 门 = ws.positionAt(k)，米）
+        LinearSeriesPtr ws; ///< 该波束逐门径向风速；轴为斜距（第 k 门 = ws->positionAt(k)，米）
     };
 
     // 反演直接生成带到料时刻的只读整帧；层数组属于该帧，失败返回空份额。
@@ -104,7 +109,7 @@ namespace WindProfile
         const int N = static_cast<int>(beams.size());
         if (N < kBeams) return {};
         for (const auto &b : beams)
-            if (!b.dir) return {}; // 任一束朝向未知（无云台 / 到位斗上还没有实测位形）→ 整组不反演
+            if (!b.dir || !b.ws) return {}; // 任一束朝向未知（无云台 / 到位斗上还没有实测位形）→ 整组不反演
 
         constexpr double DEG_TO_RAD = std::numbers::pi / 180.0;
 
@@ -143,12 +148,12 @@ namespace WindProfile
             }
 
         // 各束须在同一斜距网格上（起点、门距、门数都相同）。
-        const int nGates = static_cast<int>(beams[0].ws.size());
-        if (nGates != Spec::rangeGateCount || !beams[0].ws.hasValidAxis()
-            || beams[0].ws.start != Spec::rangeStartM || beams[0].ws.step != Spec::rangeStepM) return {};
+        const int nGates = static_cast<int>(beams[0].ws->size());
+        if (nGates != Spec::rangeGateCount || !beams[0].ws->hasValidAxis()
+            || beams[0].ws->start != Spec::rangeStartM || beams[0].ws->step != Spec::rangeStepM) return {};
         for (int i = 1; i < N; ++i)
         {
-            if (!beams[i].ws.sameAxis(beams[0].ws)) return {};
+            if (!beams[i].ws->sameAxis(*beams[0].ws)) return {};
         }
 
         // 高度 = 斜距 × **sin**(高度角)。高度角自水平面起、抬头为正（WorldModel 的 el），
@@ -173,7 +178,7 @@ namespace WindProfile
             bool valid = true;
             for (int i = 0; i < N; ++i)
             {
-                const double vr = beams[i].ws[k]; // const 元素直读
+                const double vr = (*beams[i].ws)[k]; // const 元素直读
                 if (!std::isfinite(vr)) { valid = false; break; }
                 uk += pinvU[i] * vr;
                 vk += pinvV[i] * vr;
@@ -193,3 +198,7 @@ namespace WindProfile
         return detail::solve<Spec>(beams, at);
     }
 } // namespace WindProfile
+
+static_assert(StationaryObject<WindProfileView>);
+static_assert(StationaryObject<WindProfileView::Layers>);
+static_assert(ValueObject<WindProfile::Input>);

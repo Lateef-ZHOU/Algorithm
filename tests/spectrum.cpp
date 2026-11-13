@@ -7,6 +7,7 @@
 #include <numbers>
 #include <span>
 #include <vector>
+#include <utility>
 
 struct ChannelSpec
 {
@@ -26,9 +27,19 @@ static_assert(DAQChannelSpec<ChannelSpec>);
 static_assert(!DAQChannelSpec<WithState> && !DAQChannelSpec<RuntimeWavelength>);
 static_assert(!DAQChannelSpec<RuntimeRangeGateCount> && !DAQChannelSpec<NoRangeGates>);
 static_assert(!DAQChannelSpec<NegativeRangeGateCount> && !DAQChannelSpec<LargeSize>);
-static_assert(std::same_as<decltype(Spectrum<ChannelSpec>::values), std::array<double, 34>>);
+static_assert(std::is_base_of_v<std::array<double, 34>, Spectrum<ChannelSpec>>);
+static_assert(!std::is_convertible_v<Spectrum<ChannelSpec>*, std::array<double, 34>*>);
+static_assert(std::same_as<decltype(std::declval<Spectrum<ChannelSpec>&>()[0]), double&>);
+static_assert(std::same_as<decltype(std::declval<const Spectrum<ChannelSpec>&>()[0]), const double&>);
+template<class T> concept HasValues = requires(T s) { s.values; };
+template<class T> concept HasAxisAliases = requires { T::rows; } || requires { T::columns; }
+    || requires { T::rowStart; } || requires { T::rowStep; }
+    || requires { T::columnStart; } || requires { T::columnStep; };
+static_assert(!HasValues<Spectrum<ChannelSpec>> && !HasAxisAliases<Spectrum<ChannelSpec>>);
+static_assert(std::is_const_v<decltype(Spectrum<ChannelSpec>::rangeGateCount)>);
+static_assert(std::is_const_v<decltype(Spectrum<ChannelSpec>::wavelengthM)>);
 static_assert(sizeof(Spectrum<ChannelSpec>) == sizeof(std::array<double, 34>));
-static_assert(Spectrum<ChannelSpec>{}.values[33] == 0);
+static_assert(Spectrum<ChannelSpec>{}[33] == 0);
 
 // 公开计算入口只接受静态 Spectrum 或现有二维传输类型，不再按结构接收任意对象。
 struct UnrelatedSpectrum
@@ -60,27 +71,28 @@ int main()
 {
     Spectrum<ChannelSpec> fixed{};
     // 不同门用不同峰位及幅度，验证行列布局没有颠倒。
-    for (int gate = 0; gate < fixed.rows; ++gate)
-        for (int bin = 0; bin < fixed.columns; ++bin)
+    for (int gate = 0; gate < fixed.rangeGateCount; ++gate)
+        for (int bin = 0; bin < fixed.frequencyBinCount; ++bin)
         {
             const double center = gate == 0 ? 6.0 : 10.0;
-            fixed.values[gate * fixed.columns + bin] = 3 + (gate + 1) * 100
+            fixed[gate * fixed.frequencyBinCount + bin] = 3 + (gate + 1) * 100
                 * std::exp(-(bin - center) * (bin - center) / 2.0);
         }
-    const auto original = fixed.values;
-    const LinearArray2D<double> owned(fixed.rows, fixed.columns, fixed.rowStart, fixed.rowStep,
-        fixed.columnStart, fixed.columnStep, {fixed.values.begin(), fixed.values.end()});
+    const auto original = fixed;
+    const LinearArray2D<double> owned(fixed.rangeGateCount, fixed.frequencyBinCount, fixed.rangeStartM, fixed.rangeStepM,
+        fixed.frequencyStartMHz, fixed.frequencyStepMHz, {fixed.row(0).data(), fixed.row(0).data() + fixed.rangeGateCount * fixed.frequencyBinCount});
     const auto baseline = RadialWind::Calc(owned, 0.775, 18.0);
     if (!same(baseline, RadialWind::Calc(fixed))) return 7;
     if (!same(RadialWind::Calc(owned, 0.8, 16.0), RadialWind::Calc(fixed, 0.8, 16.0))) return 8;
-    if (fixed.row(1).data() != fixed.values.data() + ChannelSpec::frequencyBinCount) return 9;
+    if (fixed.row(1).data() != fixed.row(0).data() + ChannelSpec::frequencyBinCount) return 9;
     if (!same(baseline, RadialWind::Calc(fixed, 0.775, 18.0))) return 1;
-    if (fixed.values != original) return 2;
-    for (int gate = 0; gate < fixed.rows; ++gate)
+    for (int i = 0; i < fixed.rangeGateCount * fixed.frequencyBinCount; ++i)
+        if (fixed[i] != original[i]) return 2;
+    for (int gate = 0; gate < fixed.rangeGateCount; ++gate)
     {
         const double expectedWind = (gate == 0 ? 4.0 : 12.0) * 0.775;
         const double expectedCnr = 10 * std::log10(std::sqrt(2 * std::numbers::pi)
-            * (gate + 1) * 100 / (3 * fixed.columns));
+            * (gate + 1) * 100 / (3 * fixed.frequencyBinCount));
         if (std::abs(baseline.ws[gate] - expectedWind) > 0.01
             || std::abs(baseline.cnr[gate] - expectedCnr) > 0.01) return 3;
     }

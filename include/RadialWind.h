@@ -40,25 +40,25 @@ namespace detail
 {
 template<class S>
 [[nodiscard]] Result
-calculate(const S &spectrum,
-          const double metersPerSecondPerMHz,
-          const double zeroWindMHz)
+calculate(const S &spectrum, const int rangeGateCount, const int frequencyBinCount,
+          const double rangeStartM, const double rangeStepM,
+          const double frequencyStartMHz, const double frequencyStepMHz,
+          const double metersPerSecondPerMHz, const double zeroWindMHz)
 {
-    if (!spectrum.complete() || !spectrum.hasValidAxes() || spectrum.columns < 2)
+    if (!spectrum.complete() || !spectrum.hasValidAxes() || frequencyBinCount < 2)
         return {};
-    const int rows = spectrum.rows, cols = spectrum.columns;
-    const double slope = spectrum.columnStep * metersPerSecondPerMHz;
-    const double intercept = (spectrum.columnStart - zeroWindMHz) * metersPerSecondPerMHz;
-    Result result{LinearArray<double>(spectrum.rowStart, spectrum.rowStep, std::vector<double>(rows)),
-                  LinearArray<double>(spectrum.rowStart, spectrum.rowStep, std::vector<double>(rows))};
+    const double slope = frequencyStepMHz * metersPerSecondPerMHz;
+    const double intercept = (frequencyStartMHz - zeroWindMHz) * metersPerSecondPerMHz;
+    Result result{LinearArray<double>(rangeStartM, rangeStepM, std::vector<double>(rangeGateCount)),
+                  LinearArray<double>(rangeStartM, rangeStepM, std::vector<double>(rangeGateCount))};
     double *const wsOut = result.ws.data(); // 循环前取写指针，omp 体内只按下标写
     double *const cnrOut = result.cnr.data();
 #pragma omp parallel for
-    for (int row = 0; row < rows; ++row)
+    for (int row = 0; row < rangeGateCount; ++row)
     {
         const GaussFit::Params p = GaussFit(spectrum.row(row)).params; // 借用谱行，不复制数据
         const double signal = std::sqrt(2.0 * std::numbers::pi) * std::abs(p.A * p.w);
-        const double noise = std::abs(p.d) * cols;
+        const double noise = std::abs(p.d) * frequencyBinCount;
         wsOut[row] = p.x0 * slope + intercept;
         cnrOut[row] = noise > 1e-30 ? 10.0 * std::log10(signal / noise) : 0.0;
     }
@@ -72,13 +72,17 @@ template<DAQChannelSpec Spec>
                           const double metersPerSecondPerMHz = RadialWind::metersPerSecondPerMHz(Spec::wavelengthM),
                           const double zeroWindMHz = Spec::zeroWindMHz)
 {
-    return detail::calculate(spectrum, metersPerSecondPerMHz, zeroWindMHz);
+    return detail::calculate(spectrum, Spec::rangeGateCount, Spec::frequencyBinCount,
+                             Spec::rangeStartM, Spec::rangeStepM, Spec::frequencyStartMHz, Spec::frequencyStepMHz,
+                             metersPerSecondPerMHz, zeroWindMHz);
 }
 
 // 现有采集、绘图和保存边界仍传输二维谱；转换参数由官邸的通道规格给出。
 [[nodiscard]] inline Result Calc(const LinearArray2D<double> &spectrum,
                                  const double metersPerSecondPerMHz, const double zeroWindMHz)
 {
-    return detail::calculate(spectrum, metersPerSecondPerMHz, zeroWindMHz);
+    return detail::calculate(spectrum, spectrum.rows, spectrum.columns,
+                             spectrum.rowStart, spectrum.rowStep, spectrum.columnStart, spectrum.columnStep,
+                             metersPerSecondPerMHz, zeroWindMHz);
 }
 } // namespace RadialWind

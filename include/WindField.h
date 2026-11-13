@@ -9,11 +9,16 @@
 // 场为水平均匀、仅随高度变化；保持 ENU 插值与覆盖外取端值。
 namespace WindField
 {
-    // 虚拟风场的高度网格独立于采集通道和观测角度；计算完再构造只读整帧。
+    // 虚拟风场高度网格独立于采集通道；禁止复制，移动只转移动态缓冲，发布后只读。
     struct Frame
     {
         const std::chrono::system_clock::time_point at;
-        const LinearArray<std::optional<LinAlg::Vec3>> winds;
+        LinearArray<std::optional<LinAlg::Vec3>> winds;
+        Frame(std::chrono::system_clock::time_point time, LinearArray<std::optional<LinAlg::Vec3>> values)
+            : at(time), winds(std::move(values)) {}
+        Frame(const Frame &) = delete;
+        Frame &operator=(const Frame &) = delete;
+        Frame(Frame &&) noexcept = default;
         [[nodiscard]] std::span<const std::optional<LinAlg::Vec3>> values() const & noexcept { return winds; }
         auto values() const && = delete;
         [[nodiscard]] double heightStartM() const noexcept { return winds.start; }

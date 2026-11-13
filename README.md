@@ -2,13 +2,13 @@
 
 ## 墙钟环形历史（2026-11-13 用户定）
 
-`DAQChannelSpec.h` 定义 `VerticalWindProfileUnit<Spec>`，直接公开继承具体 Spec 和 `std::array<const std::optional<LinAlg::Vec3>, Spec::rangeGateCount>`，时间戳与平均高度角也是 const，不再设置通用墙钟数组中间层。高度由规格斜距乘以高度角的正弦得到。对象可复制/移动构造，不能赋值或修改元素；公开数组接口的借用遵循标准容器生命周期，`values()` 只接受左值。`ImmutableWallClockFrame` 约束 const 时间，原 `WallClockElement` 不变。
+`DAQChannelSpec.h` 定义 `VerticalWindProfileUnit<Spec>`，直接公开继承具体 Spec 和 `std::array<std::optional<LinAlg::Vec3>, Spec::rangeGateCount>`，构造时固定 const 时间戳与平均高度角，不再设置通用墙钟数组中间层。高度由规格斜距乘以高度角的正弦得到。元素可在构建期间逐项写入，整帧禁止复制与移动；公开数组接口的借用遵循标准容器生命周期，`values()` 只接受左值。`ImmutableWallClockFrame` 约束 const 时间，原 `WallClockElement` 不变。
 
-`WindProfile::Calc<Spec>` 校验输入网格匹配静态规格，在局部数组完成全部反演后一次构造 `shared_ptr<const VerticalWindProfileUnit<Spec>>`。缺测仍为 nullopt，静风仍为有效零向量。历史环覆盖共享指针，不覆盖不可变帧对象；取出的共享指针可独立保活，单纯借用的 span/迭代器不保活。
+`WindProfile::Calc<Spec>` 校验输入网格匹配静态规格，直接创建最终帧并逐门填入，完成后交出 `shared_ptr<const VerticalWindProfileUnit<Spec>>`，不搬运局部整帧数组。发布后不得保留可写别名继续修改。缺测仍为 nullopt，静风仍为有效零向量。历史环覆盖共享指针，不覆盖不可变帧对象；取出的共享指针可独立保活，单纯借用的 span/迭代器不保活。
 
-绘图、QML 和异构通道保存边界通过 `shareWindProfile` 取得 `VerticalWindProfilePtr`（只读 `WindProfileView`）。视图持有原帧份额及时间/高度轴、只读 span，风矢量数组不复制；这是一次边界视图分配，非每层分配。直接构造视图要求非空份额，工厂对空份额返回空。虚拟风场不是采集通道，独立使用 `WindField::Frame` 的 const 高度网格和 const 时间，计算完构造整帧，再进入同一消费边界。算法数据类型不引入 Qt。
+绘图、QML 和异构通道保存边界通过 `shareWindProfile` 取得 `VerticalWindProfilePtr`（只读 `WindProfileView`）。视图持有原帧份额及时间/高度轴、只读 span，风矢量数组不复制；这是一次边界视图分配，非每层分配。直接构造视图要求非空份额，工厂对空份额返回空。虚拟风场不是采集通道，独立使用 `WindField::Frame` 的动态高度网格和 const 时间，禁止复制、保留转移缓冲区的移动构造，再以只读份额进入同一消费边界。算法数据类型不引入 Qt。
 
-`WallClockHistory<T, TimeOf>` 使用 Boost.CircularBuffer 1.88：构造指定正容量，首条直接接收；此后仅接收严格晚于末条的元素，重复/倒退时间返回 false 且不改环。成功追加返回 true，未满填充，满后覆盖最旧元素。`WallClockElement` 在编译期要求时间提取结果为 `std::chrono::system_clock::time_point`；支持值、只读帧份额及复合场景，不另存时间副本。
+`WallClockHistory<T, TimeOf>` 显式禁止复制，保留转移环形缓冲的移动操作。使用 Boost.CircularBuffer 1.88：构造指定正容量，首条直接接收；此后仅接收严格晚于末条的元素，重复/倒退时间返回 false 且不改环。成功追加返回 true，未满填充，满后覆盖最旧元素。`WallClockElement` 在编译期要求时间提取结果为 `std::chrono::system_clock::time_point`；支持值、只读帧份额及复合场景，不另存时间副本。
 
 `extract(from, to)` 先处理空历史，再以 `[max(from, 首条时间), min(to, 末条时间)]` 求闭区间交集。交集起点大于终点时返回空，相等仍是有效窗口；无交集及反向窗口统一由这一判断处理。然后借出最后一条不晚于交集起点的记录及其后不晚于交集终点的记录。交集起点保证不早于首条，不再需要对二分结果补首条分支。部分覆盖也可返回，窗口落在相邻采样之间仍保留前值；业务所需的完整起点覆盖由消费者判断，虚拟合成器保留该校验。返回范围不保活，不得跨历史修改/销毁使用；后台消费者自行复制所需值或只读份额。历史元素及其时间须保持有效、只读，线程同步归持有方。顺序在 append 中以 O(1) 检查，extract 直接以 O(log N) 二分定位，不再全环扫描。墙钟回拨时保留已有历史，直到时间超过末条才恢复接收，不排序或清空。首末边界相等算相交，终点保持闭区间。
 
@@ -200,3 +200,9 @@ target_link_libraries(my_app PRIVATE Lidar::Algorithm)
 目录整理验证（2026-11-03）：Windows Qt 6.11.2 / MSVC：公开头独立编译、CTest 1/1 通过。本轮通过本地源码覆盖验证，固定依赖同步更新到本地提交；尚未推送，不代表已验证远端拉取。
 
 本轮 Windows/MSVC Release 验证：5/5 通过，包含不可变整帧的编译期约束、数组不复制的共享视图与历史替换生命周期验证；独立头文件构建通过。暂未推送。
+
+## 2026-11-13：最终帧内填充与大数组禁拷贝（用户定）
+
+Spectrum、RadialWind、VerticalWindProfileUnit 显式删除复制构造和复制赋值，也不提供逐元素搬运的移动操作；在最终地址构造和填充。WindField::Frame 与 WallClockHistory 同样显式禁拷贝，保留能转移动态缓冲的移动操作。使用标准 C++ 的 = delete 表达 DISABLE_COPY 语义，不引入 Qt 宏。小值类型 Vec3 和既有动态传输类型 LinearArray/LinearArray2D 本轮不改。
+
+Windows/MSVC Release 与公开头独立编译通过，Algorithm CTest 5/5。新增编译期禁拷贝/固定帧禁移动断言，验证可写元素、const 元数据、共享发布时数组地址不变、动态风场移动时缓冲地址不变，以及历史覆盖后的保活。未推送，未做 Linux 实测。

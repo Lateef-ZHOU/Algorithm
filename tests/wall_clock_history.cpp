@@ -39,6 +39,7 @@ int main()
     static_assert(checkBorrowing<History, false>());
     static_assert(checkBorrowing<const History, false>());
     static_assert(!HasCapacity<History>);
+    static_assert(!std::is_copy_constructible_v<History> && !std::is_copy_assignable_v<History>);
     static_assert(std::same_as<decltype(std::declval<History &>().at(0)), const Sample &>);
     static_assert(std::same_as<decltype(*std::declval<History &>().begin()), const Sample &>);
     bool rejected = false;

@@ -239,7 +239,7 @@ int main(int argc, char **argv)
     const WorldPoseHistory history{{now, world}};
     if (history.front().first != now) return 2;
     WallClockHistory<VerticalWindProfilePtr, [](const VerticalWindProfilePtr &profile) { return profile->at; }> history2(2);
-    auto column = shareWindProfile(std::make_shared<const WindField::Frame>(frame));
+    auto column = shareWindProfile(std::make_shared<const WindField::Frame>(std::move(frame)));
     std::weak_ptr<const WindProfileView> old = column;
     history2.append(column);
     if (history2.at(0).get() != column.get()) return 3;

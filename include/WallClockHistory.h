@@ -30,6 +30,11 @@ public:
     {
         if (capacity == 0) throw std::invalid_argument("History capacity must be positive.");
     }
+    WallClockHistory(const WallClockHistory &) = delete;
+    WallClockHistory &operator=(const WallClockHistory &) = delete;
+    WallClockHistory(WallClockHistory &&) = default;
+    WallClockHistory &operator=(WallClockHistory &&) = default;
+
     using boost::circular_buffer<T>::empty;
     using boost::circular_buffer<T>::size;
 

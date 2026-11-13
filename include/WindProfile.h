@@ -72,7 +72,7 @@ template<ImmutableWallClockFrame Frame>
 // WindProfile — 多波束径向风反演风廓线
 //
 // 一轮 ≥4 个不同方位的波束（各自世界系方位角/高度角 + 一列径向风速），最小二乘解出
-// 每个高度门的 ENU 向量 (u,v,w)，算完后与时间和平均高度角一起构造整帧。
+// 固定时间与平均高度角后，直接在最终帧中计算各高度门的 ENU 向量 (u,v,w)。
 //
 // Input 按值持有径向风和朝向；Calc 借用调用方已准备的波束列表，不另存历史。
 // ============================================================
@@ -161,7 +161,7 @@ namespace WindProfile
         meanEl /= N;
         const double sinEl = std::sin(meanEl);
         if (!(sinEl > 0.0)) return {};
-        std::array<std::optional<LinAlg::Vec3>, Spec::rangeGateCount> winds{};
+        auto result = std::make_shared<VerticalWindProfileUnit<Spec>>(at, meanEl / DEG_TO_RAD);
         const double *pinvU = Pinv.data() + 0 * N;
         const double *pinvV = Pinv.data() + 1 * N;
         const double *pinvW = Pinv.data() + 2 * N;
@@ -179,14 +179,13 @@ namespace WindProfile
                 vk += pinvV[i] * vr;
                 wk += pinvW[i] * vr;
             }
-            winds[k] = valid ? std::optional<LinAlg::Vec3>(std::in_place, uk, vk, wk) : std::nullopt;
+            (*result)[k] = valid ? std::optional<LinAlg::Vec3>(std::in_place, uk, vk, wk) : std::nullopt;
         }
-        return std::make_shared<const VerticalWindProfileUnit<Spec>>(
-            at, meanEl / DEG_TO_RAD, std::move(winds));
+        return result; // 转交 const 份额，不搬运数组。
     }
     } // namespace detail
 
-    // Spec 确定数组长度和斜距轴；先完成所有门的计算，再一次性构造不可变整帧。
+    // Spec 确定数组长度和斜距轴；最终对象内完成计算，再交只读共享份额。
     template<DAQChannelSpec Spec>
     [[nodiscard]] std::shared_ptr<const VerticalWindProfileUnit<Spec>>
     Calc(std::span<const Input> beams, std::chrono::system_clock::time_point at)

@@ -62,19 +62,20 @@ concept ImmutableWallClockFrame = requires {
 };
 
 // 通道反演结果：每个距离门一个 ENU 风矢量（m/s）；nullopt 为缺测，零向量为静风。
-// 数组元素、时间和高度角不可修改，历史通过共享指针替换整帧。公开数组接口的引用/迭代器须在帧存活期间使用。
+// 时间和高度角构造后固定；直接填入本帧数组，完成后交 shared_ptr<const Frame>。
+// 禁止整帧复制和移动；历史仅替换共享指针。公开数组借用须在帧存活期间使用。
 // 只保存本轮平均高度角；高度 = 规格斜距 × sin(高度角)，不重复保存高度起点和层距。
 template<DAQChannelSpec Spec>
 struct VerticalWindProfileUnit : public Spec,
-    public std::array<const std::optional<LinAlg::Vec3>, Spec::rangeGateCount>
+    public std::array<std::optional<LinAlg::Vec3>, Spec::rangeGateCount>
 {
     const std::chrono::system_clock::time_point at;
     const double elevationDeg;
 
-    constexpr VerticalWindProfileUnit(std::chrono::system_clock::time_point time, double elevation,
-        std::array<std::optional<LinAlg::Vec3>, Spec::rangeGateCount> values)
-        : VerticalWindProfileUnit(time, elevation, std::move(values),
-                                  std::make_index_sequence<Spec::rangeGateCount>{}) {}
+    constexpr VerticalWindProfileUnit(std::chrono::system_clock::time_point time, double elevation)
+        : std::array<std::optional<LinAlg::Vec3>, Spec::rangeGateCount>{}, at(time), elevationDeg(elevation) {}
+    VerticalWindProfileUnit(const VerticalWindProfileUnit &) = delete;
+    VerticalWindProfileUnit &operator=(const VerticalWindProfileUnit &) = delete;
 
     [[nodiscard]] constexpr std::span<const std::optional<LinAlg::Vec3>, Spec::rangeGateCount> values() const & noexcept
     { return std::span<const std::optional<LinAlg::Vec3>, Spec::rangeGateCount>(this->data(), this->size()); }
@@ -87,17 +88,10 @@ struct VerticalWindProfileUnit : public Spec,
     [[nodiscard]] double heightAt(std::size_t i) const noexcept
     { return heightStartM() + static_cast<double>(i) * heightStepM(); }
 
-private:
-    template<std::size_t... I>
-    constexpr VerticalWindProfileUnit(std::chrono::system_clock::time_point time, double elevation,
-        std::array<std::optional<LinAlg::Vec3>, Spec::rangeGateCount> &&values, std::index_sequence<I...>)
-        : std::array<const std::optional<LinAlg::Vec3>, Spec::rangeGateCount>{std::move(values[I])...},
-          at(time), elevationDeg(elevation) {}
-
 };
 
 // 一帧径向风速：每个距离门一个 double（m/s），斜距轴直接取通道规格。
-// 固定数组零初始化；是否已得到测量结果由持有方判断，不在数组内维护完成状态。
+// 固定数组禁止复制与移动；零初始化；是否已得到测量结果由持有方判断，不在数组内维护完成状态。
 template<DAQChannelSpec Spec>
 class RadialWind : public Spec,
                    private std::array<double, static_cast<std::size_t>(Spec::rangeGateCount)>
@@ -106,11 +100,14 @@ public:
     constexpr RadialWind() noexcept(std::is_nothrow_default_constructible_v<Spec>)
         : std::array<double, static_cast<std::size_t>(Spec::rangeGateCount)>{} {}
 
+    RadialWind(const RadialWind &) = delete;
+    RadialWind &operator=(const RadialWind &) = delete;
+
     using std::array<double, static_cast<std::size_t>(Spec::rangeGateCount)>::operator[];
 };
 
 // 一帧功率谱：静态规格不占实例空间，唯一数据存储是固定长度 double 数组。
-// 按距离门逐行、频点逐列排列。凑帧进度属于 Collector，不由数组容量判断。
+// 固定数组禁止复制与移动。按距离门逐行、频点逐列排列。凑帧进度属于 Collector，不由数组容量判断。
 // 构造即有完整的零初始化数组；大规格应由上层在堆上的收集实例中原地构造。
 template<DAQChannelSpec Spec>
 class Spectrum : public Spec,
@@ -119,6 +116,9 @@ class Spectrum : public Spec,
 public:
     constexpr Spectrum() noexcept(std::is_nothrow_default_constructible_v<Spec>)
         : std::array<double, static_cast<std::size_t>(Spec::rangeGateCount) * Spec::frequencyBinCount>{} {}
+
+    Spectrum(const Spectrum &) = delete;
+    Spectrum &operator=(const Spectrum &) = delete;
 
     using std::array<double, static_cast<std::size_t>(Spec::rangeGateCount) * Spec::frequencyBinCount>::operator[];
 

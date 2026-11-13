@@ -110,9 +110,7 @@ static_assert([] {
     if (wind[0] != 0 || wind[1] != 0) return false;
     wind[0] = -3.5;
     wind[1] = 8.0;
-    auto copy = wind;
-    copy[0] = 1.0;
-    return wind[0] == -3.5 && copy[0] == 1.0 && copy[1] == 8.0;
+    return wind[0] == -3.5 && wind[1] == 8.0;
 }());
 
 // 公开计算入口只接受静态 Spectrum 或现有二维传输类型，不再按结构接收任意对象。
@@ -152,7 +150,6 @@ int main()
             fixed[gate * fixed.frequencyBinCount + bin] = 3 + (gate + 1) * 100
                 * std::exp(-(bin - center) * (bin - center) / 2.0);
         }
-    const auto original = fixed;
     const LinearArray2D<double> owned(fixed.rangeGateCount, fixed.frequencyBinCount, fixed.rangeStartM, fixed.rangeStepM,
         fixed.frequencyStartMHz, fixed.frequencyStepMHz, {fixed.row(0).data(), fixed.row(0).data() + fixed.rangeGateCount * fixed.frequencyBinCount});
     const auto baseline = RadialWindCalculation::Calc(owned, 0.775, 18.0);
@@ -161,7 +158,7 @@ int main()
     if (fixed.row(1).data() != fixed.row(0).data() + ChannelSpec::frequencyBinCount) return 9;
     if (!same(baseline, RadialWindCalculation::Calc(fixed, 0.775, 18.0))) return 1;
     for (int i = 0; i < fixed.rangeGateCount * fixed.frequencyBinCount; ++i)
-        if (fixed[i] != original[i]) return 2;
+        if (fixed[i] != owned[i]) return 2;
     for (int gate = 0; gate < fixed.rangeGateCount; ++gate)
     {
         const double expectedWind = (gate == 0 ? 4.0 : 12.0) * 0.775;

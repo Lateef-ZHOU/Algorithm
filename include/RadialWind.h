@@ -1,12 +1,11 @@
 #pragma once
 #include <cmath>
 #include <numbers>
-#include <utility>
 #include <vector>
-#include <QtGlobal>
 
 #include "GaussFit.h"
 #include "LinearArray.h"
+#include "SpectrumLike.h"
 
 // ============================================================
 // RadialWind — 功率谱 → 逐距离门的径向风速 + CNR
@@ -16,11 +15,8 @@
 // 即 CNR。
 //   信号功率 = sqrt(2π)·|A·w|；噪声 = |d|·cols；CNR = 10·log10(signal/noise)。
 //
-// **为什么住 Algorithm/**：它一个型号字节都不碰——谱的行列数与频率 → 风速的斜率截距全部
-// 由调用方传入，与哪张卡、几个通道无关。两张卡的 worker（HfnlWorker / LidarQWorker）用的是
-// 同一份，故与 GaussFit / WindProfile 并列住算法层，而不是在每个型号夹里各放一份数值代码。
-//
-// 谱为二维线性数组（行 = 距离门、列 = 频点）；算法不依赖图形库，也不把小数高度转回计数。
+// 通过 SpectrumLike 读取谱，不绑定存储容器；型号协议、传输对象及 Qt 登记由调用边界负责。
+// 径向风产物暂保留 LinearArray，后续单独整理。
 // ============================================================
 namespace RadialWind
 {
@@ -39,8 +35,9 @@ struct Result
 
 // spectrum 行 = 距离门、列 = 频点（列轴单位 MHz）。峰位按列轴换成频率，减零风速参考后乘 λ/2 系数得风速。
 // 网格不完整或轴无效时返回空数组。
-[[nodiscard]] inline Result
-Calc(const LinearArray2D<double> &spectrum, const double metersPerSecondPerMHz, const double zeroWindMHz)
+template<SpectrumLike Spectrum>
+[[nodiscard]] Result
+Calc(const Spectrum &spectrum, const double metersPerSecondPerMHz, const double zeroWindMHz)
 {
     if (!spectrum.complete() || !spectrum.hasValidAxes() || spectrum.columns < 2)
         return {};

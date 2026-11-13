@@ -1,3 +1,9 @@
+## 2026-11-14 四束约束注释整理（用户定）
+
+WindProfile::kBeams 的四束是当前业务接收下限、历史容量与计划编排约定，并非三个风分量的数学最小束数。修改束数须同步计划与页面；本轮仅纠正注释，算法及四束历史不变。
+
+Windows/MSVC Release 增量构建、公开头独立编译及 CTest 6/6 通过。 本轮不推送。
+
 ## 2026-11-14 风廓线原帧直接传输（用户定）
 
 删除 WindProfileView、VerticalWindProfilePtr 和 shareWindProfile。WindProfile::Calc<Spec> 的只读 VerticalWindProfileUnit<Spec> 原帧直接交给 DAQ、绘图和保存；不另建数据包装或复制风矢量。仿真仍使用 WindField::Frame。四束输入、反演算法、缺测与静风语义保持。Windows/MSVC Release 构建和公开头编译通过，CTest 6/6。 本轮不推送。

@@ -11,21 +11,21 @@
 struct ChannelSpec
 {
     static constexpr const char *name = "test";
-    static constexpr int rows = 2, columns = 17;
+    static constexpr int rangeGateCount = 2, frequencyBinCount = 17;
     static constexpr double rangeStartM = 30, rangeStepM = 15;
     static constexpr double frequencyStartMHz = 10, frequencyStepMHz = 2;
     static constexpr double wavelengthM = 1.55e-6, zeroWindMHz = 18;
 };
 struct WithState : ChannelSpec { int state = 0; };
 struct RuntimeWavelength : ChannelSpec { static inline double wavelengthM = 1.55e-6; };
-struct RuntimeRows : ChannelSpec { static inline int rows = 2; };
-struct NoRows : ChannelSpec { static constexpr int rows = 0; };
-struct NegativeRows : ChannelSpec { static constexpr int rows = -2; };
-struct LargeSize : ChannelSpec { static constexpr int rows = 2147483647, columns = 2147483647; };
+struct RuntimeRangeGateCount : ChannelSpec { static inline int rangeGateCount = 2; };
+struct NoRangeGates : ChannelSpec { static constexpr int rangeGateCount = 0; };
+struct NegativeRangeGateCount : ChannelSpec { static constexpr int rangeGateCount = -2; };
+struct LargeSize : ChannelSpec { static constexpr int rangeGateCount = 2147483647, frequencyBinCount = 2147483647; };
 static_assert(DAQChannelSpec<ChannelSpec>);
 static_assert(!DAQChannelSpec<WithState> && !DAQChannelSpec<RuntimeWavelength>);
-static_assert(!DAQChannelSpec<RuntimeRows> && !DAQChannelSpec<NoRows>);
-static_assert(!DAQChannelSpec<NegativeRows> && !DAQChannelSpec<LargeSize>);
+static_assert(!DAQChannelSpec<RuntimeRangeGateCount> && !DAQChannelSpec<NoRangeGates>);
+static_assert(!DAQChannelSpec<NegativeRangeGateCount> && !DAQChannelSpec<LargeSize>);
 static_assert(SpectrumLike<Spectrum<ChannelSpec>>);
 static_assert(std::same_as<decltype(Spectrum<ChannelSpec>::values), std::array<double, 34>>);
 static_assert(sizeof(Spectrum<ChannelSpec>) == sizeof(std::array<double, 34>));
@@ -93,7 +93,7 @@ int main()
     staticSpectrum.values = fixed.values;
     if (!same(baseline, RadialWind::Calc(staticSpectrum))) return 7;
     if (!same(RadialWind::Calc(owned, 0.8, 16.0), RadialWind::Calc(staticSpectrum, 0.8, 16.0))) return 8;
-    if (staticSpectrum.row(1).data() != staticSpectrum.values.data() + ChannelSpec::columns) return 9;
+    if (staticSpectrum.row(1).data() != staticSpectrum.values.data() + ChannelSpec::frequencyBinCount) return 9;
     if (!same(baseline, RadialWind::Calc(fixed, 0.775, 18.0))
         || !same(baseline, RadialWind::Calc(view, 0.775, 18.0))) return 1;
     if (fixed.values != original || view.row(1).data() != fixed.values.data() + fixed.columns) return 2;

@@ -14,10 +14,11 @@ template<DAQChannelSpec Spec>
 struct Spectrum : Spec
 {
     // 适配现有 SpectrumLike 轴名称，仅为编译期常量，不在每帧重复保存。
+    static constexpr int rows = Spec::rangeGateCount, columns = Spec::frequencyBinCount;
     static constexpr double rowStart = Spec::rangeStartM, rowStep = Spec::rangeStepM;
     static constexpr double columnStart = Spec::frequencyStartMHz, columnStep = Spec::frequencyStepMHz;
 
-    std::array<double, static_cast<std::size_t>(Spec::rows) * static_cast<std::size_t>(Spec::columns)> values{};
+    std::array<double, static_cast<std::size_t>(Spec::rangeGateCount) * static_cast<std::size_t>(Spec::frequencyBinCount)> values{};
 
     [[nodiscard]] constexpr bool complete() const noexcept { return true; }
     [[nodiscard]] bool hasValidAxes() const noexcept
@@ -27,7 +28,7 @@ struct Spectrum : Spec
     }
     [[nodiscard]] constexpr std::span<const double> row(const std::size_t index) const noexcept
     {
-        return {values.data() + index * static_cast<std::size_t>(Spec::columns),
-                static_cast<std::size_t>(Spec::columns)};
+        return {values.data() + index * static_cast<std::size_t>(Spec::frequencyBinCount),
+                static_cast<std::size_t>(Spec::frequencyBinCount)};
     }
 };

@@ -1,8 +1,10 @@
 # Algorithm
 
+2026-11-13 用户定：通道规格的距离门数量与频点数量分别命名为 `rangeGateCount`、`frequencyBinCount`，取代 `rows`、`columns`。同步规格使用方，数值与数据布局不变；通用二维传输对象和 SpectrumLike 的行列接口保持。
+
 2026-11-13 用户定：把 TaskCore 已有的 `DAQChannelSpec` 下沉到算法库，与 `SpectrumLike` 同处一份契约头。通道规格为空类型，仅包含静态名称、尺寸、距离/频率轴、激光波长和零风速参考，不含帧数据。尺寸必须为编译期正整数且能容纳 double 数组，其他参数必须可常量求值；不额外改变硬件参数的数值判据。
 
-新增 `Spectrum<Spec>`：继承规格的静态常量，持有 `std::array<double, rows * columns>`，距离门逐行、频点逐列；通过只读 row 视图接入 SpectrumLike。complete 只表示数组形状完整，不代表网络凑帧已完成；凑帧仍由 Collector 负责。大型谱应在堆上原地构造，避免大数组临时对象占用线程栈。
+新增 `Spectrum<Spec>`：继承规格的静态常量，持有 `std::array<double, rangeGateCount * frequencyBinCount>`，距离门逐行、频点逐列；通过只读 row 视图接入 SpectrumLike。complete 只表示数组形状完整，不代表网络凑帧已完成；凑帧仍由 Collector 负责。大型谱应在堆上原地构造，避免大数组临时对象占用线程栈。
 
 `RadialWind::Calc` 对静态谱默认使用规格的波长和参考频率，显式参数入口保留，计算公式、顺序和阈值不变。本轮先建立算法层结构，TaskCore 复用下沉后的规格契约；现有 DAQChannel 的传输容器与 Qt 登记仍保留，尚未批量改为固定数组。后续迁移时须同时处理大数组的构造位置和传输边界。
 

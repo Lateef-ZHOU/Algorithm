@@ -19,8 +19,8 @@ concept DAQChannelSpec = std::is_empty_v<Spec> && requires
     { Spec::rangeStepM } -> std::convertible_to<double>;
     { Spec::frequencyStartMHz } -> std::convertible_to<double>;
     { Spec::frequencyStepMHz } -> std::convertible_to<double>;
-    typename std::integral_constant<int, Spec::rows>;
-    typename std::integral_constant<int, Spec::columns>;
+    typename std::integral_constant<int, Spec::rangeGateCount>;
+    typename std::integral_constant<int, Spec::frequencyBinCount>;
     // 这些类型要求表达式能常量求值；允许 false，不据此施加正值或频带限制。
     typename std::bool_constant<(Spec::name != nullptr)>;
     typename std::bool_constant<(Spec::wavelengthM > 0)>;
@@ -29,9 +29,9 @@ concept DAQChannelSpec = std::is_empty_v<Spec> && requires
     typename std::bool_constant<(Spec::rangeStepM > 0)>;
     typename std::bool_constant<(Spec::frequencyStartMHz > 0)>;
     typename std::bool_constant<(Spec::frequencyStepMHz > 0)>;
-    requires (Spec::rows > 0 && Spec::columns > 0);
-    requires (static_cast<std::size_t>(Spec::rows) <= std::numeric_limits<std::size_t>::max()
-        / sizeof(double) / static_cast<std::size_t>(Spec::columns));
+    requires (Spec::rangeGateCount > 0 && Spec::frequencyBinCount > 0);
+    requires (static_cast<std::size_t>(Spec::rangeGateCount) <= std::numeric_limits<std::size_t>::max()
+        / sizeof(double) / static_cast<std::size_t>(Spec::frequencyBinCount));
 };
 
 // 功率谱读取契约：行是距离门，列是频点；行轴单位 m，列轴单位 MHz。

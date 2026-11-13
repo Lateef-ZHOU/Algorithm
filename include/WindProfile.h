@@ -7,7 +7,6 @@
 #include <vector>
 #include <memory>
 #include <chrono>
-#include <cstddef>
 #include <utility>
 
 #include "LinearArray.h"

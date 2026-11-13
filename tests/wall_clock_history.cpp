@@ -51,36 +51,37 @@ int main()
         for (const auto &sample : history.extract(time(from), time(to))) result.push_back(sample.value);
         return result;
     };
-    history.append({time(1), 10});
+    check(history.append({time(1), 10}), "first sample accepted");
     history.append({time(3), 30});
     check(history.size() == 2 && history.at(0).value == 10, "fill before overwrite");
-    history.append({time(3), 31});
+    check(!history.append({time(3), 31}), "duplicate timestamp rejected before full");
+    check(history.size() == 2 && history.back().value == 30, "rejection preserves size and latest value");
     history.append({time(5), 50});
     check(values(0, 5).empty(), "missing begin anchor");
     check(values(5, 4).empty(), "reversed window");
-    check(values(3, 3) == std::vector<int>{31}, "last duplicate anchors a zero-length window");
-    check(values(2, 3) == std::vector<int>({10, 30, 31}), "anchor plus inclusive end duplicates");
-    check(values(4, 20) == std::vector<int>({31, 50}), "end beyond newest keeps latest");
+    check(values(3, 3) == std::vector<int>{30}, "accepted sample anchors a zero-length window");
+    check(values(2, 3) == std::vector<int>({10, 30}), "anchor plus inclusive end");
+    check(values(4, 20) == std::vector<int>({30, 50}), "end beyond newest keeps latest");
     history.append({time(7), 70});
     history.append({time(8), 80});
-    check(history.size() == 4 && history.at(0).value == 31 && history.back().value == 80,
+    check(history.size() == 4 && history.at(0).value == 30 && history.back().value == 80,
           "bounded wrap preserves chronological logical indexing");
-    check(values(4, 7) == std::vector<int>({31, 50, 70}), "extract across physical wrap");
-    history.append({time(6), 60});
-    check(values(5, 9).empty(), "clock rollback rejects unordered history");
-    history.append({time(7), 71});
-    history.append({time(8), 81});
-    history.append({time(9), 90});
-    check(values(6, 9) == std::vector<int>({60, 71, 81, 90}), "recovery after unordered prefix overwritten");
+    check(values(4, 7) == std::vector<int>({30, 50, 70}), "extract across physical wrap");
+    check(!history.append({time(6), 60}), "clock rollback rejected on append");
+    check(!history.append({time(7), 71}), "still older than last accepted time");
+    check(!history.append({time(8), 81}), "duplicate timestamp rejected when full");
+    check(values(3, 9) == std::vector<int>({30, 50, 70, 80}), "rejections do not evict or invalidate existing history");
+    check(history.append({time(9), 90}), "resume above last accepted timestamp");
+    check(values(6, 9) == std::vector<int>({50, 70, 80, 90}), "next accepted sample evicts only oldest");
 
     History moved(std::move(history));
     check(moved.size() == 4 && moved.extract(time(7), time(8)).size() == 2
-          && moved.at(0).value == 60 && moved.back().value == 90, "move construction preserves history and extraction");
+          && moved.at(0).value == 50 && moved.back().value == 90, "move construction preserves history and extraction");
     history = History(2);
     history.append({time(10), 100});
     check(history.size() == 1 && history.back().value == 100, "moved source accepts append after reassignment");
     history = std::move(moved);
-    check(values(6, 9) == std::vector<int>({60, 71, 81, 90}), "move assignment preserves wrapped history");
+    check(values(6, 9) == std::vector<int>({50, 70, 80, 90}), "move assignment preserves wrapped history");
     moved = History(1);
     moved.append({time(11), 110});
     check(moved.back().value == 110, "move-assigned source restored by reassignment");

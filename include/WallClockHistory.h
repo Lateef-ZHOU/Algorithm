@@ -18,7 +18,7 @@ concept WallClockElement = requires(const T &value)
                           std::chrono::system_clock::time_point>;
 };
 
-// 按数量保留历史，满后覆盖最旧元素，不因墙钟跳变主动删除数据。
+// 按数量保留严格递增的墙钟历史，满后覆盖最旧元素；重复/倒退时间不入环，不删除已有数据。
 // 元素及其时间在入环后须保持有效、只读；线程同步由持有方负责。
 // 移后源对象仅用于销毁或重新赋值；不保证仍有正容量，不向其追加。
 // 所有借用均不保活：追加、赋值、移动或销毁涉及的历史前，须结束其引用、迭代器和范围的使用。
@@ -33,7 +33,13 @@ public:
     using boost::circular_buffer<T>::empty;
     using boost::circular_buffer<T>::size;
 
-    void append(T value) { this->push_back(std::move(value)); }
+    bool append(T value)
+    {
+        if (!empty() && std::invoke(TimeOf, value) <= std::invoke(TimeOf, back()))
+            return false;
+        this->push_back(std::move(value));
+        return true;
+    }
     [[nodiscard]] const T &at(const std::size_t index) const & { return boost::circular_buffer<T>::at(index); }
     const T &at(std::size_t) const && = delete;
     // back 要求历史非空；空历史由调用方决定返回什么业务值。
@@ -45,16 +51,14 @@ public:
     auto end() const && = delete;
 
     // 前值保持窗口：包含最后一条 time <= from 的记录，以及其后 time <= to 的记录。
-    // 缺少起点覆盖、反向窗口或历史乱序返回空；重复时间在起点选最后一条。
+    // 缺少起点覆盖或反向窗口返回空；入环已保证时间严格递增，直接二分定位。
     // 借出的只读范围不复制元素；调用方须在修改/销毁历史前完成读取，异步使用需自行取得所有权。
     [[nodiscard]] auto extract(const std::chrono::system_clock::time_point from,
                                const std::chrono::system_clock::time_point to) const &
     {
         const auto first = begin(), last = end();
-        if (to < from || empty() || std::invoke(TimeOf, *first) > from
-            || !std::is_sorted(first, last, [](const T &a, const T &b) {
-                   return std::invoke(TimeOf, a) < std::invoke(TimeOf, b);
-               })) return std::ranges::subrange(first, first);
+        if (to < from || empty() || std::invoke(TimeOf, *first) > from)
+            return std::ranges::subrange(first, first);
         const auto after = [&](const auto time) {
             return std::upper_bound(first, last, time, [](const auto at, const T &value) {
                 return at < std::invoke(TimeOf, value);

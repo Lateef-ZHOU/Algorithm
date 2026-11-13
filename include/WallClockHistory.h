@@ -50,21 +50,22 @@ public:
     [[nodiscard]] auto end() const & { return this->cend(); }
     auto end() const && = delete;
 
-    // 前值保持窗口：包含最后一条 time <= from 的记录，以及其后 time <= to 的记录。
-    // 缺少起点覆盖或反向窗口返回空；入环已保证时间严格递增，直接二分定位。
+    // 与历史时间跨度相交时返回前值保持窗口：起点取最后一条 time <= from，没有前值则从首条开始。
+    // 终点包含 time <= to；空历史、无交集或反向窗口返回空。业务所需的完整覆盖由调用方判断。
     // 借出的只读范围不复制元素；调用方须在修改/销毁历史前完成读取，异步使用需自行取得所有权。
     [[nodiscard]] auto extract(const std::chrono::system_clock::time_point from,
                                const std::chrono::system_clock::time_point to) const &
     {
         const auto first = begin(), last = end();
-        if (to < from || empty() || std::invoke(TimeOf, *first) > from)
+        if (empty() || to < from || to < std::invoke(TimeOf, *first) || from > std::invoke(TimeOf, back()))
             return std::ranges::subrange(first, first);
         const auto after = [&](const auto time) {
             return std::upper_bound(first, last, time, [](const auto at, const T &value) {
                 return at < std::invoke(TimeOf, value);
             });
         };
-        return std::ranges::subrange(after(from) - 1, after(to));
+        const auto start = after(from);
+        return std::ranges::subrange(start == first ? first : start - 1, after(to));
     }
     auto extract(std::chrono::system_clock::time_point, std::chrono::system_clock::time_point) const && = delete;
 };

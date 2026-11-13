@@ -52,12 +52,21 @@ int main()
         return result;
     };
     check(history.append({time(1), 10}), "first sample accepted");
+    check(values(0, 0).empty() && values(2, 3).empty(), "single sample rejects disjoint windows");
+    check(values(0, 1) == std::vector<int>{10} && values(1, 2) == std::vector<int>{10},
+          "single sample includes touching boundaries");
     history.append({time(3), 30});
     check(history.size() == 2 && history.at(0).value == 10, "fill before overwrite");
     check(!history.append({time(3), 31}), "duplicate timestamp rejected before full");
     check(history.size() == 2 && history.back().value == 30, "rejection preserves size and latest value");
     history.append({time(5), 50});
-    check(values(0, 5).empty(), "missing begin anchor");
+    check(values(0, 4) == std::vector<int>({10, 30}), "partial overlap starts at first sample");
+    check(values(0, 6) == std::vector<int>({10, 30, 50}), "window containing history returns all samples");
+    check(values(-2, 0).empty(), "window before history");
+    check(values(6, 20).empty(), "window after history does not extrapolate");
+    check(values(0, 1) == std::vector<int>{10}, "end touching first timestamp");
+    check(values(5, 20) == std::vector<int>{50}, "start touching last timestamp");
+    check(values(2, 2) == std::vector<int>{10}, "window in sample gap keeps preceding value");
     check(values(5, 4).empty(), "reversed window");
     check(values(3, 3) == std::vector<int>{30}, "accepted sample anchors a zero-length window");
     check(values(2, 3) == std::vector<int>({10, 30}), "anchor plus inclusive end");
@@ -67,6 +76,7 @@ int main()
     check(history.size() == 4 && history.at(0).value == 30 && history.back().value == 80,
           "bounded wrap preserves chronological logical indexing");
     check(values(4, 7) == std::vector<int>({30, 50, 70}), "extract across physical wrap");
+    check(values(0, 7) == std::vector<int>({30, 50, 70}), "partial overlap after physical wrap");
     check(!history.append({time(6), 60}), "clock rollback rejected on append");
     check(!history.append({time(7), 71}), "still older than last accepted time");
     check(!history.append({time(8), 81}), "duplicate timestamp rejected when full");

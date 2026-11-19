@@ -1,3 +1,9 @@
+## 2026-11-20：删除 LinearArray.h 并冻结（用户定）
+
+`LinearArray.h` 整体删除。一维 `LinearArray<T>` 与 `LinearSeriesPtr` 已无生产用户；二维 `LinearArray2D<T>` 在 ChartCore 中仅作功率谱轴配置，已迁入 `SurfaceGrid`（持有行列数与两条轴的起点/步长，提供 `hasValidAxes`/`sameAxes`/`rowPosition`/`columnPosition`），不再继承 `std::vector`。Algorithm 保留 Matrix、SO3、GaussFit、WallClockHistory、ObjectPolicy；本库已冻结，修改须用户显式确认。
+
+验证：Algorithm build-core Release 零警告、CTest 4/4；ChartCore build-current Release 零警告、CTest 4/4；FamilyCore CTest 16/16；cdl5Device CTest 3/3；主程序 Release 零警告、CTest 8/8、8 秒冒烟与基线一致。
+
 ## 2026-11-14：二维谱行仅从左值借用（用户定）
 
 `LinearArray2D::row()` 限定为 `const &`，`const &&` 重载显式删除；普通和 const 左值均可调用，右值均拒绝。返回的 span 不保活原数组，使用期间须保证原数组存活、底层存储未失效且行布局不变；完整网格与有效行下标仍由调用方保证。算法、行主序布局、共享份额传输与 UICore 依赖保持不变。

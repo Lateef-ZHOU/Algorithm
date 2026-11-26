@@ -25,7 +25,7 @@ static_assert(StationaryObject<Fixed> && StationaryObject<CopyForbidden>);
 static_assert(!ValueObject<MoveForbidden> && !StationaryObject<MoveForbidden>);
 static_assert(!ValueObject<int> && !ValueObject<Plain&> && !ValueObject<const Plain>);
 static_assert(!StationaryObject<int> && !StationaryObject<Fixed&> && !StationaryObject<const Fixed>);
-static_assert(StationaryObject<WallClockHistory<std::chrono::system_clock::time_point, std::identity{}>>);
+static_assert(StationaryObject<WallClockHistory<WallClockElement<Plain>>>);
 int main()
 {
     return 0;

@@ -5,21 +5,24 @@
 #include <vector>
 
 using Clock = std::chrono::system_clock;
-struct Sample { Clock::time_point at; int value; };
-struct WrongClock { std::chrono::steady_clock::time_point at; };
-template<class T, auto TimeOf>
-concept CanStoreHistory = requires { typename WallClockHistory<T, TimeOf>; };
+struct Reading { int value; };
+using Sample = WallClockElement<Reading>;
+struct Derived : Sample { using Sample::Sample; };
+struct PrivateSample : private Sample {};
+struct WithTime { Clock::time_point at; };
+struct TimeOnly : Clock::time_point { using DataType = Reading; };
+template<class T>
+concept CanStoreHistory = requires { typename WallClockHistory<T>; };
 
 using TimedPair = WallClockElement<std::array<int, 2>>;
 static_assert(std::derived_from<TimedPair, Clock::time_point>);
 static_assert(std::derived_from<TimedPair, std::array<int, 2>>);
 static_assert(ValueObject<TimedPair>);
 static_assert(TimedPair{Clock::time_point{}}.at(0) == 0);
-static_assert(CanStoreHistory<Sample, &Sample::at>);
-static_assert(CanStoreHistory<Clock::time_point, std::identity{}>);
-static_assert(!CanStoreHistory<WrongClock, &WrongClock::at>);
-static_assert(!CanStoreHistory<Sample, &Sample::value>);
-static_assert(!CanStoreHistory<int, std::identity{}>);
+static_assert(CanStoreHistory<Sample> && CanStoreHistory<Derived>);
+static_assert(!CanStoreHistory<PrivateSample> && !CanStoreHistory<WithTime>);
+static_assert(!CanStoreHistory<Clock::time_point> && !CanStoreHistory<TimeOnly>);
+static_assert(!CanStoreHistory<std::shared_ptr<const Sample>>);
 
 template<class H, bool allowed>
 constexpr bool checkBorrowing()
@@ -42,7 +45,7 @@ int main()
         if (!ok) { std::cerr << what << '\n'; ++failures; }
     };
     const auto time = [](int seconds) { return Clock::time_point{} + std::chrono::seconds(seconds); };
-    using History = WallClockHistory<Sample, &Sample::at>;
+    using History = WallClockHistory<Sample>;
     static_assert(checkBorrowing<History &, true>());
     static_assert(checkBorrowing<const History &, true>());
     static_assert(checkBorrowing<History, false>());
@@ -61,15 +64,15 @@ int main()
         for (const auto &sample : history.extract(time(from), time(to))) result.push_back(sample.value);
         return result;
     };
-    check(history.append({time(1), 10}), "first sample accepted");
+    check(history.append({time(1), {10}}), "first sample accepted");
     check(values(0, 0).empty() && values(2, 3).empty(), "single sample rejects disjoint windows");
     check(values(0, 1) == std::vector<int>{10} && values(1, 2) == std::vector<int>{10},
           "single sample includes touching boundaries");
-    history.append({time(3), 30});
+    history.append({time(3), {30}});
     check(history.size() == 2 && history.at(0).value == 10, "fill before overwrite");
-    check(!history.append({time(3), 31}), "duplicate timestamp rejected before full");
+    check(!history.append({time(3), {31}}), "duplicate timestamp rejected before full");
     check(history.size() == 2 && history.back().value == 30, "rejection preserves size and latest value");
-    history.append({time(5), 50});
+    history.append({time(5), {50}});
     check(values(0, 4) == std::vector<int>({10, 30}), "partial overlap starts at first sample");
     check(values(0, 6) == std::vector<int>({10, 30, 50}), "window containing history returns all samples");
     check(values(-2, 0).empty(), "window before history");
@@ -81,41 +84,41 @@ int main()
     check(values(3, 3) == std::vector<int>{30}, "accepted sample anchors a zero-length window");
     check(values(2, 3) == std::vector<int>({10, 30}), "anchor plus inclusive end");
     check(values(4, 20) == std::vector<int>({30, 50}), "end beyond newest keeps latest");
-    history.append({time(7), 70});
-    history.append({time(8), 80});
+    history.append({time(7), {70}});
+    history.append({time(8), {80}});
     check(history.size() == 4 && history.at(0).value == 30 && history.back().value == 80,
           "bounded wrap preserves chronological logical indexing");
     check(values(4, 7) == std::vector<int>({30, 50, 70}), "extract across physical wrap");
     check(values(0, 7) == std::vector<int>({30, 50, 70}), "partial overlap after physical wrap");
-    check(!history.append({time(6), 60}), "clock rollback rejected on append");
-    check(!history.append({time(7), 71}), "still older than last accepted time");
-    check(!history.append({time(8), 81}), "duplicate timestamp rejected when full");
+    check(!history.append({time(6), {60}}), "clock rollback rejected on append");
+    check(!history.append({time(7), {71}}), "still older than last accepted time");
+    check(!history.append({time(8), {81}}), "duplicate timestamp rejected when full");
     check(values(3, 9) == std::vector<int>({30, 50, 70, 80}), "rejections do not evict or invalidate existing history");
-    check(history.append({time(9), 90}), "resume above last accepted timestamp");
+    check(history.append({time(9), {90}}), "resume above last accepted timestamp");
     check(values(6, 9) == std::vector<int>({50, 70, 80, 90}), "next accepted sample evicts only oldest");
 
     static_assert(StationaryObject<History>);
     auto owner = std::make_unique<History>(2);
-    owner->append({time(10), 100});
+    owner->append({time(10), {100}});
     const auto *address = &owner->at(0);
     const auto borrowed = owner->extract(time(10), time(10));
     auto nextOwner = std::move(owner);
     check(!owner && &nextOwner->at(0) == address && &*borrowed.begin() == address,
           "pointer transfer preserves history object and borrowed range");
 
-    using Frame = std::shared_ptr<const Sample>;
-    WallClockHistory<Frame, [](const Frame &frame) { return frame->at; }> frames(1);
-    frames.append(std::make_shared<const Sample>(Sample{time(1), 42}));
-    std::weak_ptr<const Sample> weak = frames.back();
+    using Frame = std::shared_ptr<const Reading>;
+    WallClockHistory<WallClockElement<Frame>> frames(1);
+    frames.append({time(1), std::make_shared<const Reading>(42)});
+    std::weak_ptr<const Reading> weak = frames.back();
     std::vector<Frame> snapshot;
     for (const auto &frame : frames.extract(time(1), time(2))) snapshot.push_back(frame);
-    frames.append(std::make_shared<const Sample>(Sample{time(2), 43}));
+    frames.append({time(2), std::make_shared<const Reading>(43)});
     check(!weak.expired() && snapshot.front()->value == 42, "owned snapshot survives ring overwrite");
     snapshot.clear();
     check(weak.expired(), "overwritten frame released after last snapshot owner");
     {
         decltype(frames) local(1);
-        local.append(std::make_shared<const Sample>(Sample{time(3), 44}));
+        local.append({time(3), std::make_shared<const Reading>(44)});
         weak = local.back();
         for (const auto &frame : local.extract(time(3), time(4))) snapshot.push_back(frame);
     }

@@ -15,21 +15,25 @@
 template<class Data>
 struct WallClockElement : public Data, public std::chrono::system_clock::time_point
 {
+    using DataType = Data;
     using TimePoint = std::chrono::system_clock::time_point;
     explicit constexpr WallClockElement(TimePoint time) noexcept(std::is_nothrow_default_constructible_v<Data>)
         : Data{}, TimePoint(time) {}
+    constexpr WallClockElement(TimePoint time, Data data) noexcept(std::is_nothrow_move_constructible_v<Data>)
+        : Data(std::move(data)), TimePoint(time) {}
 };
 
-// 时间提取器在编译期指定；元素可按值持有，也可持有只读整帧份额，不复制时间字段。
+template<class T>
+concept WallClockElementLike = std::derived_from<T, WallClockElement<typename T::DataType>>;
+
 // 按数量保留严格递增的墙钟历史，满后覆盖最旧元素；重复/倒退时间不入环，不删除已有数据。
 // 元素及其时间在入环后须保持有效、只读；线程同步由持有方负责。
 // 历史本体禁止复制和移动；重建容量时创建新对象并替换所有者指针。
 // 所有借用均不保活：追加或销毁历史前，须结束其引用、迭代器和范围的使用。
-template<class T, auto TimeOf>
-    requires std::same_as<std::remove_cvref_t<std::invoke_result_t<const decltype(TimeOf) &, const T &>>,
-                          std::chrono::system_clock::time_point>
+template<WallClockElementLike T>
 class WallClockHistory : private boost::circular_buffer<T>
 {
+    using TimePoint = std::chrono::system_clock::time_point;
 public:
     explicit WallClockHistory(const std::size_t capacity) : boost::circular_buffer<T>(capacity)
     {
@@ -42,7 +46,7 @@ public:
 
     bool append(T value)
     {
-        if (!empty() && std::invoke(TimeOf, value) <= std::invoke(TimeOf, back()))
+        if (!empty() && std::less_equal<TimePoint>{}(value, back()))
             return false;
         this->push_back(std::move(value));
         return true;
@@ -66,14 +70,12 @@ public:
         const auto first = begin(), last = end();
         if (empty())
             return std::ranges::subrange(first, first);
-        const auto windowFrom = std::max(from, std::invoke(TimeOf, *first));
-        const auto windowTo = std::min(to, std::invoke(TimeOf, back()));
+        const auto windowFrom = std::max<TimePoint>(from, *first);
+        const auto windowTo = std::min<TimePoint>(to, back());
         if (windowFrom > windowTo)
             return std::ranges::subrange(first, first);
         const auto after = [&](const auto time) {
-            return std::upper_bound(first, last, time, [](const auto at, const T &value) {
-                return at < std::invoke(TimeOf, value);
-            });
+            return std::upper_bound(first, last, time, std::less<TimePoint>{});
         };
         return std::ranges::subrange(after(windowFrom) - 1, after(windowTo));
     }

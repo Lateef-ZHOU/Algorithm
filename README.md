@@ -1,6 +1,6 @@
 ## 2026-11-26：墙钟元素（用户定）
 
-`WallClockElement<Data>` 公开继承 `Data` 和 `std::chrono::system_clock::time_point`。可通过各自的基类引用访问同一个对象的数据和时刻。`WallClockHistory<T, TimeOf>` 继续按提取器取得精确的系统墙钟时间，可收普通时间点、只读帧份额或复合记录。
+`WallClockHistory.h` 同时定义历史元素 `WallClockElement<Data>` 和历史容器 `WallClockHistory<T, TimeOf>`。元素公开继承 `Data` 和 `std::chrono::system_clock::time_point`。容器按提取器读取系统墙钟时间，可收普通时间点、只读帧份额或复合记录。
 
 ## 2026-11-20：删除 LinearArray.h 并冻结（用户定）
 

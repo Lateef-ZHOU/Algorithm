@@ -1,5 +1,4 @@
 #include "WallClockHistory.h"
-#include "WallClockElement.h"
 #include <array>
 #include <iostream>
 #include <memory>

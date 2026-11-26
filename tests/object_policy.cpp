@@ -25,6 +25,15 @@ static_assert(StationaryObject<Fixed> && StationaryObject<CopyForbidden>);
 static_assert(!ValueObject<MoveForbidden> && !StationaryObject<MoveForbidden>);
 static_assert(!ValueObject<int> && !ValueObject<Plain&> && !ValueObject<const Plain>);
 static_assert(!StationaryObject<int> && !StationaryObject<Fixed&> && !StationaryObject<const Fixed>);
+template<class T>
+concept CanStamp = requires { typename WallClockElement<T>; };
+struct FixedSample : WallClockElement<Plain> {
+    using WallClockElement<Plain>::WallClockElement;
+    DISABLE_COPY_MOVE(FixedSample)
+};
+static_assert(CanStamp<CopyOnly> && ValueObject<WallClockElement<CopyOnly>>);
+static_assert(!CanStamp<Fixed> && !CanStamp<MoveForbidden>);
+static_assert(StationaryObject<FixedSample> && !WallClockElementLike<FixedSample>);
 static_assert(StationaryObject<WallClockHistory<WallClockElement<Plain>>>);
 int main()
 {

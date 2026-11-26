@@ -4,6 +4,8 @@
 
 构造时容量下限为 1。传入 0 会创建一个初始为空的单槽历史，每次接收更晚的记录便覆盖上一条。
 
+按 `ObjectPolicy.h` 分类，`WallClockElement<Data>` 属于 `ValueObject`。载荷以及实际入环的派生元素均须支持复制、移动构造和赋值，覆盖旧记录时连同时间一起替换。历史容器 `WallClockHistory<T>` 属于 `StationaryObject`，所有权通过指针转交。
+
 ## 2026-11-20：删除 LinearArray.h 并冻结（用户定）
 
 `LinearArray.h` 整体删除。一维 `LinearArray<T>` 与 `LinearSeriesPtr` 已无生产用户；二维 `LinearArray2D<T>` 在 ChartCore 中仅作功率谱轴配置，已迁入 `SurfaceGrid`（持有行列数与两条轴的起点/步长，提供 `hasValidAxes`/`sameAxes`/`rowPosition`/`columnPosition`），不再继承 `std::vector`。Algorithm 保留 Matrix、SO3、GaussFit、WallClockHistory、ObjectPolicy；本库已冻结，修改须用户显式确认。

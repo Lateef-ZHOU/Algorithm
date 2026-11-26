@@ -8,10 +8,11 @@
 #include <ranges>
 #include <type_traits>
 #include <utility>
+#include <variant>
 #include <boost/circular_buffer.hpp>
 
 // 在同一个对象中保存数据及其墙钟时刻；发布只读份额后，两部分一同只读。
-template<class Data>
+template<ValueObject Data>
 struct WallClockElement : public Data, public std::chrono::system_clock::time_point
 {
     using DataType = Data;
@@ -23,7 +24,7 @@ struct WallClockElement : public Data, public std::chrono::system_clock::time_po
 };
 
 template<class T>
-concept WallClockElementLike = std::derived_from<T, WallClockElement<typename T::DataType>>;
+concept WallClockElementLike = ValueObject<T> && std::derived_from<T, WallClockElement<typename T::DataType>>;
 
 // 按数量保留严格递增的墙钟历史，满后覆盖最旧元素；重复/倒退时间不入环，不删除已有数据。
 // 元素及其时间在入环后须保持有效、只读；线程同步由持有方负责。
@@ -78,3 +79,6 @@ public:
     }
     auto extract(std::chrono::system_clock::time_point, std::chrono::system_clock::time_point) const && = delete;
 };
+
+static_assert(ValueObject<WallClockElement<std::monostate>>);
+static_assert(StationaryObject<WallClockHistory<WallClockElement<std::monostate>>>);

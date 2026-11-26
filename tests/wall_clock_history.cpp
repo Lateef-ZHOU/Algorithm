@@ -1,5 +1,6 @@
 #include "WallClockHistory.h"
 #include <array>
+#include <concepts>
 #include <iostream>
 #include <memory>
 #include <vector>
@@ -10,6 +11,11 @@ using Sample = WallClockElement<Reading>;
 struct Derived : Sample { using Sample::Sample; };
 struct PrivateSample : private Sample {};
 struct WithTime { Clock::time_point at; };
+struct AmbiguousSample : Sample, WallClockElement<WithTime> { using DataType = Reading; };
+struct ExplicitReading {
+    int value;
+    explicit constexpr ExplicitReading(int v) : value(v) {}
+};
 struct TimeOnly : Clock::time_point { using DataType = Reading; };
 template<class T>
 concept CanStoreHistory = requires { typename WallClockHistory<T>; };
@@ -19,7 +25,13 @@ static_assert(std::derived_from<TimedPair, Clock::time_point>);
 static_assert(std::derived_from<TimedPair, std::array<int, 2>>);
 static_assert(ValueObject<TimedPair>);
 static_assert(TimedPair{Clock::time_point{}}.at(0) == 0);
+using ExplicitSample = WallClockElement<ExplicitReading>;
+static_assert(!std::constructible_from<ExplicitSample, Clock::time_point>);
+static_assert(ExplicitSample{Clock::time_point{}, ExplicitReading{42}}.value == 42);
+static_assert(CanStoreHistory<ExplicitSample>);
 static_assert(CanStoreHistory<Sample> && CanStoreHistory<Derived>);
+static_assert(ValueObject<AmbiguousSample> && std::derived_from<AmbiguousSample, Sample>);
+static_assert(!CanStoreHistory<AmbiguousSample>);
 static_assert(!CanStoreHistory<PrivateSample> && !CanStoreHistory<WithTime>);
 static_assert(!CanStoreHistory<Clock::time_point> && !CanStoreHistory<TimeOnly>);
 static_assert(!CanStoreHistory<std::shared_ptr<const Sample>>);

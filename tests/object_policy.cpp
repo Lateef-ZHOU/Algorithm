@@ -27,11 +27,13 @@ static_assert(!ValueObject<int> && !ValueObject<Plain&> && !ValueObject<const Pl
 static_assert(!StationaryObject<int> && !StationaryObject<Fixed&> && !StationaryObject<const Fixed>);
 template<class T>
 concept CanStamp = requires { typename WallClockElement<T>; };
+struct FinalValue final {};
 struct FixedSample : WallClockElement<Plain> {
     using WallClockElement<Plain>::WallClockElement;
     DISABLE_COPY_MOVE(FixedSample)
 };
 static_assert(CanStamp<CopyOnly> && ValueObject<WallClockElement<CopyOnly>>);
+static_assert(ValueObject<FinalValue> && !CanStamp<FinalValue>);
 static_assert(!CanStamp<Fixed> && !CanStamp<MoveForbidden>);
 static_assert(StationaryObject<FixedSample> && !WallClockElementLike<FixedSample>);
 static_assert(StationaryObject<WallClockHistory<WallClockElement<Plain>>>);

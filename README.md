@@ -8,6 +8,8 @@
 
 按 `ObjectPolicy.h` 分类，`WallClockElement<Data>` 属于 `ValueObject`。载荷以及实际入环的派生元素均须支持复制、移动构造和赋值，覆盖旧记录时连同时间一起替换。历史容器 `WallClockHistory<T>` 属于 `StationaryObject`，所有权通过指针转交。
 
+2026-11-26 已复审 `49408fc..d5c7ec5` 并回冻，后续修改须用户显式确认。已核对对象分类、入环约束和借用生命周期，覆盖角度图、风羽图及仿真场景。Windows Release 公开头独立编译通过，Algorithm、ChartCore 和主程序分别通过 4/4、4/4 和 8/8 项测试，QML 检查通过，8 秒离屏启动日志与上一轮一致。
+
 ## 2026-11-20：删除 LinearArray.h 并冻结（用户定）
 
 `LinearArray.h` 整体删除。一维 `LinearArray<T>` 与 `LinearSeriesPtr` 已无生产用户；二维 `LinearArray2D<T>` 在 ChartCore 中仅作功率谱轴配置，已迁入 `SurfaceGrid`（持有行列数与两条轴的起点/步长，提供 `hasValidAxes`/`sameAxes`/`rowPosition`/`columnPosition`），不再继承 `std::vector`。Algorithm 保留 Matrix、SO3、GaussFit、WallClockHistory、ObjectPolicy；本库已冻结，修改须用户显式确认。

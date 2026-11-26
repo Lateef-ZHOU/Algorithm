@@ -1,4 +1,6 @@
 #include "WallClockHistory.h"
+#include "WallClockElement.h"
+#include <array>
 #include <iostream>
 #include <memory>
 #include <vector>
@@ -6,11 +8,19 @@
 using Clock = std::chrono::system_clock;
 struct Sample { Clock::time_point at; int value; };
 struct WrongClock { std::chrono::steady_clock::time_point at; };
-static_assert(WallClockElement<Sample, &Sample::at>);
-static_assert(WallClockElement<Clock::time_point, std::identity{}>);
-static_assert(!WallClockElement<WrongClock, &WrongClock::at>);
-static_assert(!WallClockElement<Sample, &Sample::value>);
-static_assert(!WallClockElement<int, std::identity{}>);
+template<class T, auto TimeOf>
+concept CanStoreHistory = requires { typename WallClockHistory<T, TimeOf>; };
+
+using TimedPair = WallClockElement<std::array<int, 2>>;
+static_assert(std::derived_from<TimedPair, Clock::time_point>);
+static_assert(std::derived_from<TimedPair, std::array<int, 2>>);
+static_assert(ValueObject<TimedPair>);
+static_assert(TimedPair{Clock::time_point{}}.at(0) == 0);
+static_assert(CanStoreHistory<Sample, &Sample::at>);
+static_assert(CanStoreHistory<Clock::time_point, std::identity{}>);
+static_assert(!CanStoreHistory<WrongClock, &WrongClock::at>);
+static_assert(!CanStoreHistory<Sample, &Sample::value>);
+static_assert(!CanStoreHistory<int, std::identity{}>);
 
 template<class H, bool allowed>
 constexpr bool checkBorrowing()

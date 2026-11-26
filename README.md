@@ -1,3 +1,7 @@
+## 2026-11-26：墙钟元素（用户定）
+
+`WallClockElement<Data>` 公开继承 `Data` 和 `std::chrono::system_clock::time_point`。可通过各自的基类引用访问同一个对象的数据和时刻。`WallClockHistory<T, TimeOf>` 继续按提取器取得精确的系统墙钟时间，可收普通时间点、只读帧份额或复合记录。
+
 ## 2026-11-20：删除 LinearArray.h 并冻结（用户定）
 
 `LinearArray.h` 整体删除。一维 `LinearArray<T>` 与 `LinearSeriesPtr` 已无生产用户；二维 `LinearArray2D<T>` 在 ChartCore 中仅作功率谱轴配置，已迁入 `SurfaceGrid`（持有行列数与两条轴的起点/步长，提供 `hasValidAxes`/`sameAxes`/`rowPosition`/`columnPosition`），不再继承 `std::vector`。Algorithm 保留 Matrix、SO3、GaussFit、WallClockHistory、ObjectPolicy；本库已冻结，修改须用户显式确认。

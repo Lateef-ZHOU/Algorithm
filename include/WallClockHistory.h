@@ -12,18 +12,13 @@
 #include <boost/circular_buffer.hpp>
 
 // 时间提取器在编译期指定；元素可按值持有，也可持有只读整帧份额，不复制时间字段。
-template<class T, auto TimeOf>
-concept WallClockElement = requires(const T &value)
-{
-    requires std::same_as<std::remove_cvref_t<decltype(std::invoke(TimeOf, value))>,
-                          std::chrono::system_clock::time_point>;
-};
-
 // 按数量保留严格递增的墙钟历史，满后覆盖最旧元素；重复/倒退时间不入环，不删除已有数据。
 // 元素及其时间在入环后须保持有效、只读；线程同步由持有方负责。
 // 历史本体禁止复制和移动；重建容量时创建新对象并替换所有者指针。
 // 所有借用均不保活：追加或销毁历史前，须结束其引用、迭代器和范围的使用。
-template<class T, auto TimeOf> requires WallClockElement<T, TimeOf>
+template<class T, auto TimeOf>
+    requires std::same_as<std::remove_cvref_t<std::invoke_result_t<const decltype(TimeOf) &, const T &>>,
+                          std::chrono::system_clock::time_point>
 class WallClockHistory : private boost::circular_buffer<T>
 {
 public:

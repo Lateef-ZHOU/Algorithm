@@ -2,6 +2,8 @@
 
 `WallClockHistory<T>` 只接受 `WallClockElement<Data>` 的具体实例类型或其公开派生类。元素公开继承载荷 `Data` 和系统墙钟时间点。追加、排序和区间抽取统一按元素的墙钟基类取时。大帧以只读共享指针作为载荷，时间在入环时确定。
 
+构造时容量下限为 1。传入 0 会创建一个初始为空的单槽历史，每次接收更晚的记录便覆盖上一条。
+
 ## 2026-11-20：删除 LinearArray.h 并冻结（用户定）
 
 `LinearArray.h` 整体删除。一维 `LinearArray<T>` 与 `LinearSeriesPtr` 已无生产用户；二维 `LinearArray2D<T>` 在 ChartCore 中仅作功率谱轴配置，已迁入 `SurfaceGrid`（持有行列数与两条轴的起点/步长，提供 `hasValidAxes`/`sameAxes`/`rowPosition`/`columnPosition`），不再继承 `std::vector`。Algorithm 保留 Matrix、SO3、GaussFit、WallClockHistory、ObjectPolicy；本库已冻结，修改须用户显式确认。

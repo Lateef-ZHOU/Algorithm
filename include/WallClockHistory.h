@@ -6,7 +6,6 @@
 #include <cstddef>
 #include <functional>
 #include <ranges>
-#include <stdexcept>
 #include <type_traits>
 #include <utility>
 #include <boost/circular_buffer.hpp>
@@ -35,10 +34,8 @@ class WallClockHistory : private boost::circular_buffer<T>
 {
     using TimePoint = std::chrono::system_clock::time_point;
 public:
-    explicit WallClockHistory(const std::size_t capacity) : boost::circular_buffer<T>(capacity)
-    {
-        if (capacity == 0) throw std::invalid_argument("History capacity must be positive.");
-    }
+    explicit WallClockHistory(const std::size_t capacity)
+        : boost::circular_buffer<T>(std::max<std::size_t>(1, capacity)) {}
     DISABLE_COPY_MOVE(WallClockHistory)
 
     using boost::circular_buffer<T>::empty;

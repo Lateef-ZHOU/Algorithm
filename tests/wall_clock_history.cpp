@@ -54,9 +54,12 @@ int main()
     static_assert(!std::is_copy_constructible_v<History> && !std::is_copy_assignable_v<History>);
     static_assert(std::same_as<decltype(std::declval<History &>().at(0)), const Sample &>);
     static_assert(std::same_as<decltype(*std::declval<History &>().begin()), const Sample &>);
-    bool rejected = false;
-    try { History invalid(0); } catch (const std::invalid_argument &) { rejected = true; }
-    check(rejected, "zero capacity must be rejected");
+    History minimum(0);
+    check(minimum.empty(), "zero capacity starts empty");
+    check(minimum.append({time(1), {10}}) && minimum.size() == 1 && minimum.back().value == 10,
+          "zero capacity retains the first sample");
+    check(minimum.append({time(2), {20}}) && minimum.size() == 1 && minimum.back().value == 20,
+          "zero capacity replaces the single retained sample");
     History history(4);
     check(history.extract(time(0), time(5)).empty(), "empty history");
     const auto values = [&](int from, int to) {

@@ -45,9 +45,10 @@ concept StationaryObject = std::is_class_v<T> && !std::is_const_v<T> && !std::is
 template<class T>
 concept RestrictedStationaryObject = StationaryObject<T> && !std::is_destructible_v<T>;
 
-// 由调用方指定继承链根，并在有权访问钩子处传入 decltype(&T::PreDestruction)。
-template<class T, class Root, class Member>
-concept LifecycleLayer = std::derived_from<T, Root> && std::same_as<Member, void (T::*)() noexcept>;
+// 在覆写处传入 decltype(&T::PreDestruction)，并列出至少一个必需基类。
+template<class T, class Member, class... Bases>
+concept LifecycleLayer = (sizeof...(Bases) > 0) && (std::derived_from<T, Bases> && ...)
+    && std::same_as<Member, void (T::*)() noexcept>;
 
-template<class T, class Root, class Member>
-concept FinalLifecycleLayer = LifecycleLayer<T, Root, Member> && std::is_final_v<T> && !std::is_abstract_v<T>;
+template<class T, class Member, class... Bases>
+concept FinalLifecycleLayer = LifecycleLayer<T, Member, Bases...> && std::is_final_v<T> && !std::is_abstract_v<T>;

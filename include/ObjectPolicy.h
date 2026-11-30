@@ -1,4 +1,5 @@
 #pragma once
+#include <concepts>
 #include <type_traits>
 
 #define DISABLE_COPY(Type) \
@@ -43,3 +44,10 @@ concept StationaryObject = std::is_class_v<T> && !std::is_const_v<T> && !std::is
 // 需要单独锁定非公开析构的类型，包括由专用删除器释放的 final 资源。
 template<class T>
 concept RestrictedStationaryObject = StationaryObject<T> && !std::is_destructible_v<T>;
+
+// 由调用方指定继承链根，并在有权访问钩子处传入 decltype(&T::PreDestruction)。
+template<class T, class Root, class Member>
+concept LifecycleLayer = std::derived_from<T, Root> && std::same_as<Member, void (T::*)() noexcept>;
+
+template<class T, class Root, class Member>
+concept FinalLifecycleLayer = LifecycleLayer<T, Root, Member> && std::is_final_v<T> && !std::is_abstract_v<T>;

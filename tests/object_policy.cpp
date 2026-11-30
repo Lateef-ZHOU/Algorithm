@@ -28,10 +28,13 @@ static_assert(!StationaryObject<int> && !StationaryObject<Fixed&> && !Stationary
 struct BorrowedBase {
     BorrowedBase() = default;
     DISABLE_COPY_MOVE(BorrowedBase)
+    virtual void PreDestruction() noexcept {}
 protected:
     virtual ~BorrowedBase() = default;
 };
-struct OwnedLeaf final : BorrowedBase {};
+struct OwnedLeaf final : BorrowedBase {
+    void PreDestruction() noexcept override {}
+};
 struct CopyableWithProtectedDestructor {
     CopyableWithProtectedDestructor(const CopyableWithProtectedDestructor &) = default;
     const int value{};
@@ -44,6 +47,26 @@ struct ProtectedMiddle : BorrowedBase {
 protected:
     ~ProtectedMiddle() override = default;
 };
+// 保留纯虚预析构，单独验证 final 但仍抽象的类型不能作为末端。
+template<class Base>
+struct UnfinishedLeaf final : Base {
+    void PreDestruction() noexcept override = 0;
+};
+using AbstractLeaf = UnfinishedLeaf<BorrowedBase>;
+static_assert(StationaryObject<AbstractLeaf> && std::is_abstract_v<AbstractLeaf>);
+
+using RootHook = decltype(&BorrowedBase::PreDestruction);
+using LeafHook = decltype(&OwnedLeaf::PreDestruction);
+static_assert(LifecycleLayer<BorrowedBase, BorrowedBase, RootHook>);
+static_assert(!FinalLifecycleLayer<BorrowedBase, BorrowedBase, RootHook>);
+static_assert(FinalLifecycleLayer<OwnedLeaf, BorrowedBase, LeafHook>);
+static_assert(!FinalLifecycleLayer<OwnedLeaf, Plain, LeafHook>);
+static_assert(!LifecycleLayer<OpenMiddle, BorrowedBase, decltype(&OpenMiddle::PreDestruction)>);
+static_assert(!LifecycleLayer<OwnedLeaf, BorrowedBase, void (OwnedLeaf::*)(int) noexcept>);
+static_assert(!LifecycleLayer<OwnedLeaf, BorrowedBase, void (OwnedLeaf::*)()>);
+static_assert(LifecycleLayer<AbstractLeaf, BorrowedBase, decltype(&AbstractLeaf::PreDestruction)>);
+static_assert(!FinalLifecycleLayer<AbstractLeaf, BorrowedBase, decltype(&AbstractLeaf::PreDestruction)>);
+
 struct PrivateBase {
     DISABLE_COPY_MOVE(PrivateBase)
 private:

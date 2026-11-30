@@ -3,7 +3,31 @@
 #include <iostream>
 #include <span>
 #include <vector>
-#include "GaussFit.h"
+#include "GaussianFit.h"
+
+struct LineParams
+{
+    double slope;
+    double offset;
+    double fixed;
+};
+class LineFit final : public LeastSquaresFit<LineParams, &LineParams::slope, &LineParams::offset>
+{
+public:
+    explicit LineFit(const std::span<const double> &y)
+        : params(fit(y, LineParams{0.5, 0.25, 2.0})) {}
+
+    const LineParams params;
+
+private:
+    double valueAt(const LineParams &p, double x) const override
+    {
+        return p.slope * x + p.offset + p.fixed;
+    }
+};
+
+static_assert(ValueObject<LineParams>);
+static_assert(StationaryObject<LineFit>);
 
 int main()
 {
@@ -40,5 +64,9 @@ int main()
     const GaussFit shortSpectrum(std::array<double, 3>{2, 10, 2});
     if (shortSpectrum.params.A != 8 || shortSpectrum.params.x0 != 1 || shortSpectrum.params.d != 2
         || std::abs(shortSpectrum.params.w - 2.0 / 2.3548) > 1e-12) return 5;
+    const LineFit line(std::array<double, 5>{-1, 2, 5, 8, 11});
+    if (std::abs(line.params.slope - 3.0) > 1e-5
+        || std::abs(line.params.offset + 3.0) > 1e-5 || line.params.fixed != 2.0)
+        return 6;
     return 0;
 }

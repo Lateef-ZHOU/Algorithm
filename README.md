@@ -271,6 +271,7 @@ target_link_libraries(my_app PRIVATE Lidar::Algorithm)
 
 - `ValueObject<T>`：检查类可析构、可复制构造/赋值、可移动构造/赋值；移动表达式允许退化为复制。小数学值、配置值和指针结果包使用这一类。
 - `StationaryObject<T>`：检查类可析构，复制和移动的构造/赋值全部不可用。大数据对象在最终地址构建，通过 `unique_ptr` 转交所有权，或完成后通过 `shared_ptr<const T>` 发布。
+- `RestrictedStationaryObject<T>`：固定身份且外部不能直接析构，如只借用的接口基类与使用指定删除器的资源。按实际销毁路径选择：具体对象在栈上、按值作成员或使用标准默认删除器时需要公开析构；允许通过基类指针直接销毁的多态接口需要公开虚析构。受限判据只检查外部操作能力，protected 与 private 由类型按所有者声明。
 - concept 无法检查函数体或证明它写成 `= default`；默认特殊成员的源码要求仍靠审查。`ValueObject` 不强求无参构造：例如 `Joint` 必须给出转轴。构造/析构是否平凡、移动是否 `noexcept` 不是这两个 concept 的承诺。
 
 `Vec3`、`Mat3`、`SO3`、`Joint`、具体姿态模型、拟合参数、标定输入/结果和前向模型配置已接入值类型断言。`GimbalModel` 是受保护的基类，通过具体模型检查其可用操作。只读构造的 `GaussFit` 与 `WindProfileView`（含层视图）归为固定对象。

@@ -25,6 +25,24 @@ static_assert(StationaryObject<Fixed> && StationaryObject<CopyForbidden>);
 static_assert(!ValueObject<MoveForbidden> && !StationaryObject<MoveForbidden>);
 static_assert(!ValueObject<int> && !ValueObject<Plain&> && !ValueObject<const Plain>);
 static_assert(!StationaryObject<int> && !StationaryObject<Fixed&> && !StationaryObject<const Fixed>);
+struct BorrowedBase {
+    BorrowedBase() = default;
+    DISABLE_COPY_MOVE(BorrowedBase)
+protected:
+    virtual ~BorrowedBase() = default;
+};
+struct OwnedLeaf final : BorrowedBase {};
+struct CopyableWithProtectedDestructor {
+    CopyableWithProtectedDestructor(const CopyableWithProtectedDestructor &) = default;
+    const int value{};
+protected:
+    ~CopyableWithProtectedDestructor() = default;
+};
+static_assert(RestrictedStationaryObject<BorrowedBase> && !StationaryObject<BorrowedBase>);
+static_assert(StationaryObject<OwnedLeaf> && !RestrictedStationaryObject<OwnedLeaf>);
+static_assert(!RestrictedStationaryObject<CopyableWithProtectedDestructor>);
+static_assert(!RestrictedStationaryObject<int> && !RestrictedStationaryObject<const BorrowedBase>);
+
 template<class T>
 concept CanStamp = requires { typename WallClockElement<T>; };
 struct FinalValue final {};

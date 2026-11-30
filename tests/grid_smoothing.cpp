@@ -1,0 +1,58 @@
+#include "GridSmoothing.h"
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <concepts>
+#include <limits>
+#include <memory>
+
+using LinAlg::Vec3;
+
+int main()
+{
+    constexpr int count = 256;
+    using Range = LinearMapping<0.0, 15.0, count>;
+    using Frequency = LinearMapping<80.0, 1.0, count>;
+    using Wind = LinearMapping<0.0, 0.775, count>;
+    using Grid = Grid2D<Range, Frequency, Wind, float>;
+    auto values = std::make_shared<Grid>();
+    for (std::size_t i = 0; i < values->size(); ++i)
+        (*values)[i] = static_cast<float>((i * 17 + i / count * 13) % 97);
+    const std::shared_ptr<const Grid> source = values;
+
+    const auto smoothed = smoothGrid(source, Vec3{1, 2, 4}, Vec3{3, 1, 2});
+    static_assert(std::same_as<decltype(smoothed), const std::shared_ptr<const Grid>>);
+    if (!smoothed || smoothed == source)
+        return 1;
+
+    constexpr std::array rowWeights{1, 2, 4};
+    constexpr std::array columnWeights{3, 1, 2};
+    for (int row = 0; row < count; ++row)
+        for (int col = 0; col < count; ++col) {
+            double expected = 0;
+            for (int dr = 0; dr < 3; ++dr)
+                for (int dc = 0; dc < 3; ++dc) {
+                    const auto inputRow = static_cast<std::size_t>(std::clamp(row + dr - 1, 0, count - 1));
+                    const auto inputCol = static_cast<std::size_t>(std::clamp(col + dc - 1, 0, count - 1));
+                    expected += source->row(inputRow)[inputCol] * rowWeights[dr] * columnWeights[dc];
+                }
+            if (std::abs(smoothed->row(row)[col] - expected / 42.0) > 5e-6)
+                return 2;
+        }
+
+    using Line = Grid2D<LinearMapping<0.0, 1.0, 1>, LinearMapping<0.0, 1.0, 2>>;
+    auto lineValues = std::make_shared<Line>();
+    (*lineValues)[0] = 7;
+    (*lineValues)[1] = std::numeric_limits<double>::quiet_NaN();
+    const std::shared_ptr<const Line> line = lineValues;
+    const Vec3 identity{0, 1, 0};
+    const double large = std::numeric_limits<double>::max();
+    const auto identityResult = smoothGrid(line, Vec3{large, large, large}, identity);
+    if (!identityResult || std::abs((*identityResult)[0] - 7.0) > 1e-12 || !std::isnan((*identityResult)[1]))
+        return 3;
+    if (smoothGrid(std::shared_ptr<const Line>{}, identity, identity)
+        || smoothGrid(line, Vec3{}, identity)
+        || smoothGrid(line, identity, Vec3{1, -1, 1})
+        || smoothGrid(line, identity, Vec3{1, 1, std::numeric_limits<double>::infinity()}))
+        return 4;
+}

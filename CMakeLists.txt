@@ -1,6 +1,7 @@
 cmake_minimum_required(VERSION 3.28)
 project(LidarAlgorithm LANGUAGES CXX)
 include(FetchContent)
+find_package(Threads REQUIRED)
 if(NOT TARGET Boost::circular_buffer)
     find_package(Boost 1.88 QUIET CONFIG COMPONENTS circular_buffer)
     if(NOT TARGET Boost::circular_buffer)
@@ -17,7 +18,7 @@ add_library(LidarAlgorithm INTERFACE)
 add_library(Lidar::Algorithm ALIAS LidarAlgorithm)
 target_compile_features(LidarAlgorithm INTERFACE cxx_std_20)
 target_include_directories(LidarAlgorithm INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/include")
-target_link_libraries(LidarAlgorithm INTERFACE Boost::circular_buffer)
+target_link_libraries(LidarAlgorithm INTERFACE Boost::circular_buffer Threads::Threads)
 
 # 作为依赖时不接管宿主的测试开关。
 if(PROJECT_IS_TOP_LEVEL)

@@ -3,7 +3,7 @@
 #include <concepts>
 
 struct Plain { int value{}; };
-struct Fixed {
+struct Fixed final {
     explicit Fixed(int v) : value(v) {}
     DISABLE_COPY_MOVE(Fixed)
     int value;
@@ -13,7 +13,7 @@ struct CopyOnly {
     CopyOnly(const CopyOnly &) = default;
     CopyOnly &operator=(const CopyOnly &) = default;
 };
-struct CopyForbidden { CopyForbidden() = default; DISABLE_COPY(CopyForbidden) };
+struct CopyForbidden final { CopyForbidden() = default; DISABLE_COPY(CopyForbidden) };
 struct MoveForbidden {
     MoveForbidden() = default;
     MoveForbidden(const MoveForbidden &) = default;
@@ -38,7 +38,26 @@ struct CopyableWithProtectedDestructor {
 protected:
     ~CopyableWithProtectedDestructor() = default;
 };
-static_assert(RestrictedStationaryObject<BorrowedBase> && !StationaryObject<BorrowedBase>);
+// 未显式声明析构的中间层会重新获得公开析构。
+struct OpenMiddle : BorrowedBase {};
+struct ProtectedMiddle : BorrowedBase {
+protected:
+    ~ProtectedMiddle() override = default;
+};
+struct PrivateBase {
+    DISABLE_COPY_MOVE(PrivateBase)
+private:
+    virtual ~PrivateBase() = default;
+};
+struct FinalResource final {
+    DISABLE_COPY_MOVE(FinalResource)
+private:
+    ~FinalResource() = default;
+};
+static_assert(StationaryObject<BorrowedBase> && StationaryObject<ProtectedMiddle>);
+static_assert(!StationaryObject<OpenMiddle> && std::is_destructible_v<OpenMiddle>);
+static_assert(!StationaryObject<PrivateBase>);
+static_assert(RestrictedStationaryObject<FinalResource>);
 static_assert(StationaryObject<OwnedLeaf> && !RestrictedStationaryObject<OwnedLeaf>);
 static_assert(!RestrictedStationaryObject<CopyableWithProtectedDestructor>);
 static_assert(!RestrictedStationaryObject<int> && !RestrictedStationaryObject<const BorrowedBase>);
@@ -46,13 +65,13 @@ static_assert(!RestrictedStationaryObject<int> && !RestrictedStationaryObject<co
 template<class T>
 concept CanStamp = requires { typename WallClockElement<T>; };
 struct FinalValue final {};
-struct FixedSample : WallClockElement<Plain> {
+struct FixedSample final : WallClockElement<Plain> {
     using WallClockElement<Plain>::WallClockElement;
     DISABLE_COPY_MOVE(FixedSample)
 };
 static_assert(CanStamp<CopyOnly> && ValueObject<WallClockElement<CopyOnly>>);
 static_assert(ValueObject<FinalValue> && !CanStamp<FinalValue>);
-static_assert(!CanStamp<Fixed> && !CanStamp<MoveForbidden>);
+static_assert(!CanStamp<OpenMiddle> && !CanStamp<MoveForbidden>);
 static_assert(StationaryObject<FixedSample> && !WallClockElementLike<FixedSample>);
 static_assert(StationaryObject<WallClockHistory<WallClockElement<Plain>>>);
 int main()

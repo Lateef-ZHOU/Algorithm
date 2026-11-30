@@ -17,17 +17,29 @@ concept ValueObject = std::is_class_v<T> && !std::is_const_v<T> && !std::is_vola
     && std::is_destructible_v<T> && std::is_copy_constructible_v<T> && std::is_copy_assignable_v<T>
     && std::is_move_constructible_v<T> && std::is_move_assignable_v<T>;
 
-// 实例地址固定；所有权通过指针转交。禁移动也禁从右值退化为复制。
+namespace object_policy_detail
+{
+template<class T>
+struct DestructorProbe : T
+{
+    using Base = T;
+    ~DestructorProbe(); // 只在 requires 中检查访问权限，无需构造或销毁探针。
+    static constexpr bool canDestroyBase()
+    {
+        return requires(DestructorProbe *self) { self->Base::~Base(); };
+    }
+};
+}
+
+// 固定身份类型不可复制或移动；非 final 层的析构必须只对派生类开放。
+// 用 new 单独检查构造，避免非公开析构掩盖了公开的复制或移动构造。
 template<class T>
 concept StationaryObject = std::is_class_v<T> && !std::is_const_v<T> && !std::is_volatile_v<T>
-    && std::is_destructible_v<T> && !std::is_copy_constructible_v<T> && !std::is_copy_assignable_v<T>
-    && !std::is_move_constructible_v<T> && !std::is_move_assignable_v<T>;
-
-// 仅由派生类或指定删除器销毁的固定身份类型。new 表达式单独检查构造权限，
-// 避免非公开析构令普通构造 traits 也返回 false；析构的具体访问区由类型声明决定。
-template<class T>
-concept RestrictedStationaryObject = std::is_class_v<T> && !std::is_const_v<T> && !std::is_volatile_v<T>
-    && !std::is_destructible_v<T>
+    && (std::is_final_v<T> || (!std::is_destructible_v<T> && object_policy_detail::DestructorProbe<T>::canDestroyBase()))
     && !requires(const T &source) { ::new T(source); }
     && !requires(T &&source) { ::new T(static_cast<T &&>(source)); }
     && !std::is_copy_assignable_v<T> && !std::is_move_assignable_v<T>;
+
+// 需要单独锁定非公开析构的类型，包括由专用删除器释放的 final 资源。
+template<class T>
+concept RestrictedStationaryObject = StationaryObject<T> && !std::is_destructible_v<T>;

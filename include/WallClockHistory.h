@@ -35,7 +35,7 @@ concept WallClockElementLike = ValueObject<T>
 // 历史本体禁止复制和移动；重建容量时创建新对象并替换所有者指针。
 // 所有借用均不保活：追加或销毁历史前，须结束其引用、迭代器和范围的使用。
 template<WallClockElementLike T>
-class WallClockHistory : private boost::circular_buffer<T>
+class WallClockHistory final : private boost::circular_buffer<T>
 {
     using TimePoint = std::chrono::system_clock::time_point;
 public:

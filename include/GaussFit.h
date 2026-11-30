@@ -20,7 +20,7 @@
 //
 // 成员函数都在类内定义（header-only，单文件）。
 // ============================================================
-class GaussFit
+class GaussFit final
 {
 public:
     DISABLE_COPY_MOVE(GaussFit)

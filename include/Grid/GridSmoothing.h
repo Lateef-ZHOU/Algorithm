@@ -1,6 +1,5 @@
 #pragma once
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <concepts>
 #include <cstddef>
@@ -80,21 +79,21 @@ template<Grid2DLike Grid>
     const LinAlg::Vec3 &rowWeights, const LinAlg::Vec3 &columnWeights)
 {
     using namespace GridSmoothingDetail;
-    std::array axisWeights{rowWeights, columnWeights};
-    for (auto &weights : axisWeights) {
-        const double a = weights.x(), b = weights.y(), c = weights.z();
-        if (!std::isfinite(a) || !std::isfinite(b) || !std::isfinite(c) || a < 0 || b < 0 || c < 0)
-            return {};
-        const double maximum = std::max({a, b, c});
-        if (maximum == 0)
-            return {};
+    if (!(rowWeights.x() >= 0.0 && rowWeights.y() >= 0.0 && rowWeights.z() >= 0.0
+          && columnWeights.x() >= 0.0 && columnWeights.y() >= 0.0 && columnWeights.z() >= 0.0))
+        return {};
+    const double rowMaximum = std::max({rowWeights.x(), rowWeights.y(), rowWeights.z()});
+    const double columnMaximum = std::max({columnWeights.x(), columnWeights.y(), columnWeights.z()});
+    if (rowMaximum == 0.0 || columnMaximum == 0.0 || !std::isfinite(rowMaximum) || !std::isfinite(columnMaximum))
+        return {};
 
-        // 先按最大项缩放，让 Vec3 除法的除数落在 [1, 3]。
-        const LinAlg::Vec3 scaled{a / maximum, b / maximum, c / maximum};
-        weights = *(scaled / (scaled.x() + scaled.y() + scaled.z()));
-    }
-
-    const auto &[vertical, horizontal] = axisWeights;
+    // 先按各轴最大项缩放，让 Vec3 除法的除数落在 [1, 3]。
+    const LinAlg::Vec3 scaledRows{rowWeights.x() / rowMaximum, rowWeights.y() / rowMaximum,
+                                  rowWeights.z() / rowMaximum};
+    const LinAlg::Vec3 scaledColumns{columnWeights.x() / columnMaximum, columnWeights.y() / columnMaximum,
+                                     columnWeights.z() / columnMaximum};
+    const auto vertical = *(scaledRows / (scaledRows.x() + scaledRows.y() + scaledRows.z()));
+    const auto horizontal = *(scaledColumns / (scaledColumns.x() + scaledColumns.y() + scaledColumns.z()));
     const auto intermediate = smoothAlongRows(source, vertical);
     return smoothAlongColumns(intermediate, horizontal);
 }

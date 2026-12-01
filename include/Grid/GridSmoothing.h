@@ -16,9 +16,9 @@ template<Grid2DLike Grid>
     const std::shared_ptr<const Grid> &source, const LinAlg::Vec3 &weights)
 {
     using BaseGrid = Grid2D<typename Grid::RowAxisType, typename Grid::ColumnAxisType>;
-    constexpr auto rows = static_cast<std::ptrdiff_t>(Grid::RowAxisType::count);
     constexpr auto columns = static_cast<std::size_t>(Grid::ColumnAxisType::count);
-    if (!source || rows == 0 || columns == 0)
+    constexpr auto rows = columns == 0 ? 0 : static_cast<std::ptrdiff_t>(Grid::RowAxisType::count);
+    if (!source)
         return {};
 
     auto result = std::make_shared<Grid>();
@@ -43,9 +43,9 @@ template<Grid2DLike Grid>
     const std::shared_ptr<const Grid> &source, const LinAlg::Vec3 &weights)
 {
     using BaseGrid = Grid2D<typename Grid::RowAxisType, typename Grid::ColumnAxisType>;
-    constexpr auto rows = static_cast<std::ptrdiff_t>(Grid::RowAxisType::count);
     constexpr auto columns = static_cast<std::size_t>(Grid::ColumnAxisType::count);
-    if (!source || rows == 0 || columns == 0)
+    constexpr auto rows = columns == 0 ? 0 : static_cast<std::ptrdiff_t>(Grid::RowAxisType::count);
+    if (!source)
         return {};
 
     auto result = std::make_shared<Grid>();
@@ -69,7 +69,7 @@ template<Grid2DLike Grid>
 } // namespace GridSmoothingDetail
 
 // 权重依次对应前一项、当前项、后一项。每轴独立归一化，网格边缘延拓端点。
-// 输入为空指针、零行、零列或权重非有限、为负、全零时返回空指针。
+// 输入为空指针或权重非有限、为负、全零时返回空指针。零格点返回新网格。
 template<Grid2DLike Grid>
     requires std::default_initializable<Grid>
 [[nodiscard]] std::shared_ptr<const Grid> smoothGrid(

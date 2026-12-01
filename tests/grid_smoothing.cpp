@@ -85,10 +85,10 @@ int main()
 
     const auto emptyRows = std::make_shared<const TestGrid<EmptyAxis, Frequency>>();
     const auto emptyColumns = std::make_shared<const TestGrid<Range, EmptyAxis>>();
-    if (smoothGrid(emptyRows, identity, identity)
-        || smoothGrid(emptyColumns, identity, identity)
-        || GridSmoothingDetail::smoothAlongColumns(emptyRows, identity)
-        || GridSmoothingDetail::smoothAlongColumns(emptyColumns, identity))
+    const auto rowResult = smoothGrid(emptyRows, identity, identity);
+    const auto columnResult = smoothGrid(emptyColumns, identity, identity);
+    if (!rowResult || rowResult == emptyRows || rowResult->size() != 0
+        || !columnResult || columnResult == emptyColumns || columnResult->size() != 0)
         return 5;
 }
 

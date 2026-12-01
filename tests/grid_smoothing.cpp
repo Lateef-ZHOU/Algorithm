@@ -57,12 +57,13 @@ int main()
     using Line = TestGrid<LinearMapping<0.0, 1.0, 1>, LinearMapping<0.0, 1.0, 2>>;
     auto lineValues = std::make_shared<Line>();
     (*lineValues)[0] = 7;
-    (*lineValues)[1] = std::numeric_limits<double>::quiet_NaN();
+    (*lineValues)[1] = -3;
     const std::shared_ptr<const Line> line = lineValues;
     const Vec3 identity{0, 1, 0};
     const double large = std::numeric_limits<double>::max();
     const auto identityResult = smoothGrid(line, Vec3{large, large, large}, identity);
-    if (!identityResult || std::abs((*identityResult)[0] - 7.0) > 1e-12 || !std::isnan((*identityResult)[1]))
+    if (!(identityResult && std::abs((*identityResult)[0] - 7.0) <= 1e-12
+          && std::abs((*identityResult)[1] + 3.0) <= 1e-12))
         return 3;
     if (smoothGrid(std::shared_ptr<const Line>{}, identity, identity)
         || smoothGrid(line, Vec3{}, identity)

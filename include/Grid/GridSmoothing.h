@@ -27,13 +27,6 @@ using Weights = std::array<double, 3>;
     return Weights{first / sum, center / sum, last / sum};
 }
 
-[[nodiscard]] inline double weighted(double before, double center, double after, const Weights &weights) noexcept
-{
-    return (weights[0] == 0 ? 0.0 : before * weights[0])
-         + (weights[1] == 0 ? 0.0 : center * weights[1])
-         + (weights[2] == 0 ? 0.0 : after * weights[2]);
-}
-
 template<Grid2DLike Grid>
 [[nodiscard]] std::shared_ptr<const Grid> smoothAlongRows(
     const std::shared_ptr<const Grid> &source, const Weights &weights)
@@ -52,7 +45,8 @@ template<Grid2DLike Grid>
         const auto center = input.row(row);
         const auto after = input.row(std::min(row + 1, static_cast<std::size_t>(rows - 1)));
         for (std::size_t col = 0; col < columns; ++col)
-            output[row * columns + col] = weighted(before[col], center[col], after[col], weights);
+            output[row * columns + col] =
+                before[col] * weights[0] + center[col] * weights[1] + after[col] * weights[2];
     }
     return result;
 }
@@ -75,7 +69,8 @@ template<Grid2DLike Grid>
         for (std::size_t col = 0; col < columns; ++col) {
             const auto before = col == 0 ? 0 : col - 1;
             const auto after = std::min(col + 1, columns - 1);
-            output[offset + col] = weighted(values[before], values[col], values[after], weights);
+            output[offset + col] =
+                values[before] * weights[0] + values[col] * weights[1] + values[after] * weights[2];
         }
     }
     return result;
@@ -84,7 +79,7 @@ template<Grid2DLike Grid>
 } // namespace GridSmoothingDetail
 
 // 权重依次对应前一项、当前项、后一项。每轴独立归一化，网格边缘延拓端点。
-// 空输入或任一组权重含非有限值、负数、全零时返回空。零权重的样本不参与运算。
+// 空输入或任一组权重含非有限值、负数、全零时返回空。
 template<Grid2DLike Grid>
     requires std::default_initializable<Grid>
 [[nodiscard]] std::shared_ptr<const Grid> smoothGrid(

@@ -39,15 +39,7 @@ protected:
     ~Grid2D() = default;
 };
 
-template<MappingLike RowAxis, MappingLike ColumnAxis>
-class PlainGrid2D final : public Grid2D<RowAxis, ColumnAxis>
-{
-public:
-    constexpr PlainGrid2D() noexcept = default;
-};
-
 template<class T>
 concept Grid2DLike = std::derived_from<T, Grid2D<typename T::RowAxisType, typename T::ColumnAxisType>>;
 
 static_assert(RestrictedStationaryObject<Grid2D<LinearMapping<0.0, 1.0, 1>, LinearMapping<0.0, 1.0, 1>>>);
-static_assert(StationaryObject<PlainGrid2D<LinearMapping<0.0, 1.0, 1>, LinearMapping<0.0, 1.0, 1>>>);

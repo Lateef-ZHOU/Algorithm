@@ -38,12 +38,12 @@ using Weights = std::array<double, 3>;
          + (weights[2] == 0 ? 0.0 : after * weights[2]);
 }
 
-template<Grid2DLike Grid>
-void smoothAlongRows(std::size_t first, std::size_t last, const Grid &source,
+template<MappingLike RowAxis, MappingLike ColumnAxis>
+void smoothAlongRows(std::size_t first, std::size_t last, const Grid2D<RowAxis, ColumnAxis> &source,
                      std::span<double> intermediate, const Weights &weights) noexcept
 {
-    constexpr auto rows = static_cast<std::size_t>(Grid::RowAxisType::count);
-    constexpr auto columns = static_cast<std::size_t>(Grid::ColumnAxisType::count);
+    constexpr auto rows = static_cast<std::size_t>(RowAxis::count);
+    constexpr auto columns = static_cast<std::size_t>(ColumnAxis::count);
     for (std::size_t row = first; row < last; ++row) {
         const auto before = source.row(row == 0 ? 0 : row - 1);
         const auto center = source.row(row);
@@ -93,8 +93,10 @@ template<Grid2DLike Grid>
     const LinAlg::Vec3 &rowWeights, const LinAlg::Vec3 &columnWeights)
 {
     using namespace GridSmoothingDetail;
-    constexpr auto rows = static_cast<std::size_t>(Grid::RowAxisType::count);
-    constexpr auto columns = static_cast<std::size_t>(Grid::ColumnAxisType::count);
+    using RowAxis = typename Grid::RowAxisType;
+    using ColumnAxis = typename Grid::ColumnAxisType;
+    constexpr auto rows = static_cast<std::size_t>(RowAxis::count);
+    constexpr auto columns = static_cast<std::size_t>(ColumnAxis::count);
 
     const auto vertical = normalizeWeights(rowWeights);
     const auto horizontal = normalizeWeights(columnWeights);
@@ -104,7 +106,7 @@ template<Grid2DLike Grid>
     auto result = std::make_shared<Grid>();
     if constexpr (rows != 0 && columns != 0) {
         std::vector<double> intermediate(rows * columns);
-        runRowBlocks(rows, intermediate.size(), smoothAlongRows<Grid>,
+        runRowBlocks(rows, intermediate.size(), smoothAlongRows<RowAxis, ColumnAxis>,
                      std::cref(*source), std::span<double>{intermediate}, std::cref(*vertical));
         runRowBlocks(rows, intermediate.size(), smoothAlongColumns,
                      columns, std::span<const double>{intermediate},

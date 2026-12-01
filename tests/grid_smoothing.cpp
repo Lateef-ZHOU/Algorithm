@@ -8,12 +8,22 @@
 
 using LinAlg::Vec3;
 
+namespace
+{
+template<MappingLike RowAxis, MappingLike ColumnAxis>
+class TestGrid final : public Grid2D<RowAxis, ColumnAxis>
+{
+public:
+    constexpr TestGrid() noexcept = default;
+};
+}
+
 int main()
 {
     constexpr int count = 256;
     using Range = LinearMapping<0.0, 15.0, count>;
     using Frequency = LinearMapping<80.0, 1.0, count>;
-    using Grid = PlainGrid2D<Range, Frequency>;
+    using Grid = TestGrid<Range, Frequency>;
     auto values = std::make_shared<Grid>();
     for (std::size_t i = 0; i < values->size(); ++i)
         (*values)[i] = static_cast<double>((i * 17 + i / count * 13) % 97);
@@ -39,7 +49,7 @@ int main()
                 return 2;
         }
 
-    using Line = PlainGrid2D<LinearMapping<0.0, 1.0, 1>, LinearMapping<0.0, 1.0, 2>>;
+    using Line = TestGrid<LinearMapping<0.0, 1.0, 1>, LinearMapping<0.0, 1.0, 2>>;
     auto lineValues = std::make_shared<Line>();
     (*lineValues)[0] = 7;
     (*lineValues)[1] = std::numeric_limits<double>::quiet_NaN();
@@ -55,3 +65,5 @@ int main()
         || smoothGrid(line, identity, Vec3{1, 1, std::numeric_limits<double>::infinity()}))
         return 4;
 }
+
+static_assert(StationaryObject<TestGrid<LinearMapping<0.0, 1.0, 1>, LinearMapping<0.0, 1.0, 2>>>);

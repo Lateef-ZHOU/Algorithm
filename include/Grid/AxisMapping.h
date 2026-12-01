@@ -69,10 +69,15 @@ struct LinearMapping : public Mapping<Count>
     { return Start + Step * static_cast<double>(index); }
     [[nodiscard]] static constexpr double indexAt(const double coordinate) noexcept
     {
-        if (!MappingDetail::finite(coordinate)) return std::numeric_limits<double>::quiet_NaN();
-        const double magnitude = std::max({1.0, MappingDetail::abs(Start), MappingDetail::abs(stop)});
-        if (MappingDetail::abs(Step) <= std::numeric_limits<double>::epsilon() * magnitude) return 0.0;
-        return std::clamp((coordinate - Start) / Step, 0.0, static_cast<double>(Count));
+        if constexpr (Step == 0.0) {
+            return 0.0;
+        } else {
+            const double index = (coordinate - Start) / Step;
+            constexpr auto endIndex = static_cast<double>(Count);
+            if (index < 0.0) return 0.0;
+            if (index > endIndex) return endIndex;
+            return index;
+        }
     }
 };
 

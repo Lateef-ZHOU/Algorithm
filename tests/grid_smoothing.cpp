@@ -25,7 +25,7 @@ int main()
     using Frequency = LinearMapping<80.0, 1.0, count>;
     using Grid = TestGrid<Range, Frequency>;
     using GridPtr = std::shared_ptr<const Grid>;
-    using Pass = GridPtr (*)(const GridPtr &, const GridSmoothingDetail::Weights &, int);
+    using Pass = GridPtr (*)(const GridPtr &, const GridSmoothingDetail::Weights &);
     static_assert(std::same_as<decltype(&GridSmoothingDetail::smoothAlongRows<Grid>), Pass>);
     static_assert(std::same_as<decltype(&GridSmoothingDetail::smoothAlongColumns<Grid>), Pass>);
 

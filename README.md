@@ -1,8 +1,8 @@
 ## 通用最小二乘拟合
 
-`LeastSquaresFit.h` 提供 Levenberg–Marquardt 迭代。模板参数指定参数类型和要拟合的标量成员，具体模型提供 `valueAt(const ParamsT&, double)`。迭代器按谱行的零基下标取样，默认用前向差分求参数导数。模型可沿用自身的解析导数和候选参数调整。模型在派生层构造时传入初值，输入只在同步拟合期间借用。
+`LeastSquaresFit<N>` 提供 Levenberg–Marquardt 迭代，初值和结果均为 `std::array<double, N>`。迭代器用同一组逐项闭区间投影初值和候选参数，可用无穷表示无界。上下界错误会抛出 `std::invalid_argument`。具体模型用 `evaluate(x, params)` 同时给出模型值和参数偏导，`x` 为零基采样下标。输入只在同步拟合期间借用。
 
-`GaussianFit.h` 的 `GaussFit` 给出带常数本底的单峰高斯模型。现有预分析器用谱两端估计本底，用最高频点和半高宽给出初值。拟合结果仍以只读 `params` 提供。
+`GaussianFit.h` 的 `GaussFit` 给出带常数本底的单峰高斯模型。现有预分析器用谱两端估计本底，用最高频点和半高宽给出初值。峰宽下界为 `1e-6` bin，由通用迭代器执行。拟合结果仍以只读 `params` 提供。
 
 ## 静态轴映射与二维网格
 

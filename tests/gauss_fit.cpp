@@ -1,33 +1,47 @@
 #include <array>
 #include <cmath>
+#include <cstdlib>
 #include <iostream>
 #include <span>
 #include <vector>
 #include "GaussianFit.h"
 
-struct LineParams
-{
-    double slope;
-    double offset;
-    double fixed;
-};
-class LineFit final : public LeastSquaresFit<LineParams, &LineParams::slope, &LineParams::offset>
+class LineFit final : public LeastSquaresFit<2>
 {
 public:
     explicit LineFit(const std::span<const double> &y)
-        : params(fit(y, LineParams{0.5, 0.25, 2.0})) {}
+        : params(fit(y, {0.5, 0.25}, Bounds{})) {}
 
-    const LineParams params;
+    const Parameters params;
 
 private:
-    double valueAt(const LineParams &p, double x) const override
+    Evaluation evaluate(double x, const Parameters &p) const override
     {
-        return p.slope * x + p.offset + p.fixed;
+        return {p[0] * x + p[1], {x, 1.0}};
     }
 };
 
-static_assert(ValueObject<LineParams>);
+class BoundedConstantFit final : public LeastSquaresFit<1>
+{
+public:
+    BoundedConstantFit(const std::span<const double> &y, double initial)
+        : params(fit(y, {initial}, Bounds{{range}})) {}
+
+    const Parameters params;
+
+private:
+    static constexpr Bound range{-1.0, 2.0};
+
+    Evaluation evaluate(double, const Parameters &p) const override
+    {
+        if (!(range.lower <= p[0] && p[0] <= range.upper))
+            std::abort();
+        return {p[0], {1.0}};
+    }
+};
+
 static_assert(StationaryObject<LineFit>);
+static_assert(StationaryObject<BoundedConstantFit>);
 
 int main()
 {
@@ -65,8 +79,12 @@ int main()
     if (shortSpectrum.params.A != 8 || shortSpectrum.params.x0 != 1 || shortSpectrum.params.d != 2
         || std::abs(shortSpectrum.params.w - 2.0 / 2.3548) > 1e-12) return 5;
     const LineFit line(std::array<double, 5>{-1, 2, 5, 8, 11});
-    if (std::abs(line.params.slope - 3.0) > 1e-5
-        || std::abs(line.params.offset + 3.0) > 1e-5 || line.params.fixed != 2.0)
+    if (std::abs(line.params[0] - 3.0) > 1e-5 || std::abs(line.params[1] + 1.0) > 1e-5)
         return 6;
+
+    const BoundedConstantFit upper(std::array<double, 3>{6, 6, 6}, -10.0);
+    const BoundedConstantFit lower(std::array<double, 3>{-5, -5, -5}, 10.0);
+    if (upper.params[0] != 2.0 || lower.params[0] != -1.0)
+        return 7;
     return 0;
 }

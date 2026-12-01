@@ -6,42 +6,60 @@
 #include <limits>
 #include <optional>
 #include <span>
+#include <stdexcept>
+#include <type_traits>
 #include <utility>
 
 #include "ObjectPolicy.h"
 
-// 模型只提供算值函数。成员指针列出参与拟合的 double 系数，其余参数保持初值。
-template<ValueObject ParamsT, double ParamsT::*... Coefficients>
-    requires (sizeof...(Coefficients) > 0)
+// 参数顺序由模型定义，迭代器只处理 N 个系数和固定的逐项上下界。
+template<std::size_t N>
+    requires (N > 0)
 class LeastSquaresFit
 {
-    static constexpr std::size_t count = sizeof...(Coefficients);
-    static constexpr std::array fields{Coefficients...};
-    using Matrix = std::array<std::array<double, count + 1>, count>;
+    using Matrix = std::array<std::array<double, N + 1>, N>;
 
 protected:
-    using Gradient = std::array<double, count>;
-    using Linearize = double (*)(const ParamsT &, double, Gradient &);
-    using AdjustStep = void (*)(ParamsT &);
+    using Parameters = std::array<double, N>;
+
+    struct Bound
+    {
+        double lower = -std::numeric_limits<double>::infinity();
+        double upper = std::numeric_limits<double>::infinity();
+    };
+    using Bounds = std::array<Bound, N>;
+
+    struct Evaluation
+    {
+        double value;
+        Parameters gradient;
+    };
+
+    static_assert(ValueObject<Bound>);
+    static_assert(ValueObject<Evaluation>);
 
     LeastSquaresFit() = default;
     virtual ~LeastSquaresFit() = default;
     DISABLE_COPY_MOVE(LeastSquaresFit)
 
-    [[nodiscard]] virtual double valueAt(const ParamsT &params, double x) const = 0;
+    [[nodiscard]] virtual Evaluation evaluate(double x, const Parameters &params) const = 0;
 
-    // x 为谱行的零基下标。模型可以额外提供解析导数和候选参数调整。
-    [[nodiscard]] ParamsT fit(const std::span<const double> &y, ParamsT params,
-                              int maxIter = 50, double tol = 1e-6,
-                              Linearize linearize = nullptr, AdjustStep adjustStep = nullptr) const
+    // x 为零基采样下标。初值和候选参数都先投影到同一组闭区间，再交给模型。
+    [[nodiscard]] Parameters fit(const std::span<const double> &y, Parameters params, const Bounds &bounds,
+                                 int maxIter = 50, double tol = 1e-6) const
     {
-        if (y.size() < count || maxIter <= 0)
+        constexpr double infinity = std::numeric_limits<double>::infinity();
+        for (const auto &bound : bounds) {
+            if (!(bound.lower <= bound.upper) || bound.lower == infinity || bound.upper == -infinity)
+                throw std::invalid_argument("Invalid least-squares parameter bounds");
+        }
+        if (!project(params, bounds) || y.size() < N || maxIter <= 0)
             return params;
 
         double lambda = 1e-3;
         double sse = sumSquaredError(y, params);
         for (int iter = 0; iter < maxIter; ++iter) {
-            auto system = normalEquations(y, params, lambda, linearize);
+            auto system = normalEquations(y, params, lambda);
             const auto delta = solve(system);
             if (!delta) {
                 lambda *= 10.0;
@@ -49,14 +67,16 @@ protected:
             }
 
             auto next = params;
-            for (std::size_t j = 0; j < count; ++j)
-                next.*fields[j] += (*delta)[j];
-            if (adjustStep)
-                adjustStep(next);
+            for (std::size_t j = 0; j < N; ++j)
+                next[j] += (*delta)[j];
+            if (!project(next, bounds) || next == params) {
+                lambda *= 10.0;
+                continue;
+            }
 
             const double nextSse = sumSquaredError(y, next);
             if (nextSse < sse) {
-                params = std::move(next);
+                params = next;
                 const double improvement = (sse - nextSse) / (sse + 1e-30);
                 sse = nextSse;
                 lambda *= 0.1;
@@ -70,93 +90,73 @@ protected:
     }
 
 private:
-    [[nodiscard]] double sumSquaredError(std::span<const double> y, const ParamsT &params) const
+    [[nodiscard]] static bool project(Parameters &params, const Bounds &bounds) noexcept
+    {
+        bool finite = true;
+        for (std::size_t j = 0; j < N; ++j) {
+            if (!std::isnan(params[j]))
+                params[j] = std::clamp(params[j], bounds[j].lower, bounds[j].upper);
+            finite = std::isfinite(params[j]) && finite;
+        }
+        return finite;
+    }
+
+    [[nodiscard]] double sumSquaredError(std::span<const double> y, const Parameters &params) const
     {
         double sse = 0.0;
         for (std::size_t i = 0; i < y.size(); ++i) {
-            const double residual = y[i] - valueAt(params, static_cast<double>(i));
+            const double residual = y[i] - evaluate(static_cast<double>(i), params).value;
             sse += residual * residual;
         }
         return sse;
     }
 
-    [[nodiscard]] static ParamsT perturb(ParamsT params, double ParamsT::*field)
-    {
-        const double step = std::sqrt(std::numeric_limits<double>::epsilon())
-                          * std::max(1.0, std::abs(params.*field));
-        params.*field += step;
-        return params;
-    }
-
-    static void accumulate(Matrix &system, const Gradient &jacobian, double residual)
-    {
-        for (std::size_t r = 0; r < count; ++r) {
-            system[r][count] += jacobian[r] * residual;
-            for (std::size_t c = 0; c < count; ++c)
-                system[r][c] += jacobian[r] * jacobian[c];
-        }
-    }
-
-    void accumulateDifferences(Matrix &system, std::span<const double> y, const ParamsT &params) const
-    {
-        const std::array shifted{perturb(params, Coefficients)...};
-        Gradient steps{};
-        for (std::size_t j = 0; j < count; ++j)
-            steps[j] = shifted[j].*fields[j] - params.*fields[j];
-
-        for (std::size_t i = 0; i < y.size(); ++i) {
-            const double x = static_cast<double>(i);
-            const double model = valueAt(params, x);
-            Gradient jacobian{};
-            for (std::size_t j = 0; j < count; ++j)
-                jacobian[j] = (valueAt(shifted[j], x) - model) / steps[j];
-            accumulate(system, jacobian, y[i] - model);
-        }
-    }
-
-    [[nodiscard]] Matrix normalEquations(std::span<const double> y, const ParamsT &params,
-                                         double lambda, Linearize linearize) const
+    [[nodiscard]] Matrix normalEquations(std::span<const double> y, const Parameters &params, double lambda) const
     {
         Matrix system{};
-        if (linearize) {
-            for (std::size_t i = 0; i < y.size(); ++i) {
-                Gradient jacobian{};
-                const double model = linearize(params, static_cast<double>(i), jacobian);
-                accumulate(system, jacobian, y[i] - model);
+        for (std::size_t i = 0; i < y.size(); ++i) {
+            const auto [value, gradient] = evaluate(static_cast<double>(i), params);
+            const double residual = y[i] - value;
+            for (std::size_t r = 0; r < N; ++r) {
+                system[r][N] += gradient[r] * residual;
+                for (std::size_t c = 0; c < N; ++c)
+                    system[r][c] += gradient[r] * gradient[c];
             }
-        } else {
-            accumulateDifferences(system, y, params);
         }
-        for (std::size_t j = 0; j < count; ++j)
+        for (std::size_t j = 0; j < N; ++j)
             system[j][j] *= 1.0 + lambda;
         return system;
     }
 
-    [[nodiscard]] static std::optional<Gradient> solve(Matrix &system)
+    [[nodiscard]] static std::optional<Parameters> solve(Matrix &system)
     {
-        for (std::size_t col = 0; col < count; ++col) {
+        for (std::size_t col = 0; col < N; ++col) {
             std::size_t pivot = col;
-            for (std::size_t row = col + 1; row < count; ++row)
+            for (std::size_t row = col + 1; row < N; ++row)
                 if (std::abs(system[row][col]) > std::abs(system[pivot][col]))
                     pivot = row;
             if (!std::isfinite(system[pivot][col]) || std::abs(system[pivot][col]) < 1e-15)
                 return std::nullopt;
             std::swap(system[pivot], system[col]);
-            for (std::size_t row = col + 1; row < count; ++row) {
+            for (std::size_t row = col + 1; row < N; ++row) {
                 const double factor = system[row][col] / system[col][col];
-                for (std::size_t k = col; k <= count; ++k)
+                for (std::size_t k = col; k <= N; ++k)
                     system[row][k] -= factor * system[col][k];
             }
         }
 
-        Gradient delta{};
-        for (std::size_t row = count; row > 0;) {
+        Parameters delta{};
+        for (std::size_t row = N; row > 0;) {
             --row;
-            double value = system[row][count];
-            for (std::size_t col = row + 1; col < count; ++col)
+            double value = system[row][N];
+            for (std::size_t col = row + 1; col < N; ++col)
                 value -= system[row][col] * delta[col];
             delta[row] = value / system[row][row];
+            if (!std::isfinite(delta[row]))
+                return std::nullopt;
         }
         return delta;
     }
 };
+
+static_assert(std::is_abstract_v<LeastSquaresFit<1>> && RestrictedStationaryObject<LeastSquaresFit<1>>);

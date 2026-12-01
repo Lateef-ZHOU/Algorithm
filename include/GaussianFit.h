@@ -5,19 +5,16 @@
 
 #include "LeastSquaresFit.h"
 
-struct GaussFitParams
-{
-    double A = 1.0;  ///< 峰幅值
-    double x0 = 0.0; ///< 峰位（bin）
-    double w = 1.0;  ///< 高斯宽（σ，bin）
-    double d = 0.0;  ///< 基底
-};
-
-class GaussFit final : public LeastSquaresFit<GaussFitParams, &GaussFitParams::A, &GaussFitParams::x0,
-                                              &GaussFitParams::w, &GaussFitParams::d>
+class GaussFit final : public LeastSquaresFit<4>
 {
 public:
-    using Params = GaussFitParams;
+    struct Params
+    {
+        double A = 1.0;  ///< 峰幅值
+        double x0 = 0.0; ///< 峰位（bin）
+        double w = 1.0;  ///< 高斯宽（σ，bin）
+        double d = 0.0;  ///< 基底
+    };
 
     // 基类构造完成后再拟合，算值调用可派发到本层。
     explicit GaussFit(const std::span<const double> &y, int maxIter = 50, double tol = 1e-6)
@@ -26,31 +23,21 @@ public:
     const Params params;
 
 private:
-    [[nodiscard]] double valueAt(const Params &p, double x) const noexcept override
+    [[nodiscard]] Evaluation evaluate(double x, const Parameters &coefficients) const noexcept override
     {
-        const double dx = (x - p.x0) / p.w;
-        return p.A * std::exp(-0.5 * dx * dx) + p.d;
-    }
-
-    [[nodiscard]] static double linearize(const Params &p, double x, Gradient &jacobian) noexcept
-    {
-        const double dx = (x - p.x0) / p.w;
+        const auto &[A, x0, w, d] = coefficients;
+        const double dx = (x - x0) / w;
         const double expv = std::exp(-0.5 * dx * dx);
-        jacobian = {expv, p.A * expv * dx / p.w, p.A * expv * dx * dx / p.w, 1.0};
-        return p.A * expv + p.d;
-    }
-
-    static void adjustWidth(Params &p) noexcept
-    {
-        if (p.w <= 0.0)
-            p.w = std::abs(p.w) + 1e-6;
+        return {A * expv + d, {expv, A * expv * dx / w, A * expv * dx * dx / w, 1.0}};
     }
 
     [[nodiscard]] Params fitGaussian(const std::span<const double> &y, int maxIter, double tol) const
     {
-        auto result = fit(y, estimateInitial(y), maxIter, tol, linearize, adjustWidth);
-        result.w = std::abs(result.w);
-        return result;
+        constexpr double minWidth = 1e-6;
+        constexpr Bounds bounds{{Bound{}, Bound{}, Bound{minWidth}, Bound{}}};
+        const auto [A, x0, w, d] = estimateInitial(y);
+        const auto result = fit(y, {A, x0, w, d}, bounds, maxIter, tol);
+        return {result[0], result[1], result[2], result[3]};
     }
 
     // 初值估计：基底取两端均值，峰位/幅值取最大点，宽由半高全宽 / 2.3548 估。
@@ -88,7 +75,5 @@ private:
     }
 };
 
-static_assert(ValueObject<GaussFitParams>);
+static_assert(ValueObject<GaussFit::Params>);
 static_assert(StationaryObject<GaussFit>);
-static_assert(RestrictedStationaryObject<LeastSquaresFit<GaussFitParams, &GaussFitParams::A,
-    &GaussFitParams::x0, &GaussFitParams::w, &GaussFitParams::d>>);

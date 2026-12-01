@@ -1,6 +1,5 @@
 #pragma once
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <concepts>
 #include <cstddef>
@@ -12,9 +11,7 @@
 
 namespace GridSmoothingDetail
 {
-using Weights = std::array<double, 3>;
-
-[[nodiscard]] inline std::optional<Weights> normalizeWeights(const LinAlg::Vec3 &weights) noexcept
+[[nodiscard]] inline std::optional<LinAlg::Vec3> normalizeWeights(const LinAlg::Vec3 &weights) noexcept
 {
     const double a = weights.x(), b = weights.y(), c = weights.z();
     if (!std::isfinite(a) || !std::isfinite(b) || !std::isfinite(c) || a < 0 || b < 0 || c < 0)
@@ -24,12 +21,12 @@ using Weights = std::array<double, 3>;
         return std::nullopt;
     const double first = a / maximum, center = b / maximum, last = c / maximum;
     const double sum = first + center + last;
-    return Weights{first / sum, center / sum, last / sum};
+    return LinAlg::Vec3{first / sum, center / sum, last / sum};
 }
 
 template<Grid2DLike Grid>
 [[nodiscard]] std::shared_ptr<const Grid> smoothAlongRows(
-    const std::shared_ptr<const Grid> &source, const Weights &weights)
+    const std::shared_ptr<const Grid> &source, const LinAlg::Vec3 &weights)
 {
     using BaseGrid = Grid2D<typename Grid::RowAxisType, typename Grid::ColumnAxisType>;
     constexpr auto rows = static_cast<std::ptrdiff_t>(Grid::RowAxisType::count);
@@ -46,14 +43,14 @@ template<Grid2DLike Grid>
         const auto after = input.row(std::min(row + 1, static_cast<std::size_t>(rows - 1)));
         for (std::size_t col = 0; col < columns; ++col)
             output[row * columns + col] =
-                before[col] * weights[0] + center[col] * weights[1] + after[col] * weights[2];
+                before[col] * weights.x() + center[col] * weights.y() + after[col] * weights.z();
     }
     return result;
 }
 
 template<Grid2DLike Grid>
 [[nodiscard]] std::shared_ptr<const Grid> smoothAlongColumns(
-    const std::shared_ptr<const Grid> &source, const Weights &weights)
+    const std::shared_ptr<const Grid> &source, const LinAlg::Vec3 &weights)
 {
     using BaseGrid = Grid2D<typename Grid::RowAxisType, typename Grid::ColumnAxisType>;
     constexpr auto rows = static_cast<std::ptrdiff_t>(Grid::RowAxisType::count);
@@ -70,7 +67,7 @@ template<Grid2DLike Grid>
             const auto before = col == 0 ? 0 : col - 1;
             const auto after = std::min(col + 1, columns - 1);
             output[offset + col] =
-                values[before] * weights[0] + values[col] * weights[1] + values[after] * weights[2];
+                values[before] * weights.x() + values[col] * weights.y() + values[after] * weights.z();
         }
     }
     return result;

@@ -40,9 +40,9 @@ static_assert(MonotonicMappingLike<NonLinearMapping<descendingEdges>>);
 static_assert(MonotonicMappingLike<NonLinearMapping<repeatedEdges>>);
 static_assert(MappingLike<LookupAxis> && !MonotonicMappingLike<LookupAxis>);
 static_assert(MappingLike<LookupWithIndexAt> && !MonotonicMappingLike<LookupWithIndexAt>);
-static_assert(static_cast<const Mapping &>(LinearAxis{}).interpolate(1.5) == 3.0);
-static_assert(static_cast<const Mapping &>(NonLinearAxis{}).interpolate(1.5) == 5.0);
-static_assert(static_cast<const Mapping &>(LookupAxis{}).interpolate(0.5) == 3.0);
+static_assert(static_cast<const Mapping<2> &>(LinearAxis{}).interpolate(1.5) == 3.0);
+static_assert(static_cast<const Mapping<2> &>(NonLinearAxis{}).interpolate(1.5) == 5.0);
+static_assert(static_cast<const Mapping<2> &>(LookupAxis{}).interpolate(0.5) == 3.0);
 }
 
 static_assert(std::is_same_v<decltype(LinAlg::Mat3{} / 2.0), std::optional<LinAlg::Mat3>>);

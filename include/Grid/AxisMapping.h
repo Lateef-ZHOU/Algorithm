@@ -27,9 +27,12 @@ namespace MappingDetail
 
 } // namespace MappingDetail
 
+template<int Count>
 class Mapping
 {
 public:
+    static constexpr int count = Count;
+
     virtual constexpr ~Mapping() = default;
     [[nodiscard]] virtual constexpr double at(std::size_t index) const noexcept = 0;
 
@@ -37,7 +40,7 @@ public:
     [[nodiscard]] constexpr double interpolate(const double index) const noexcept
     {
         if (!MappingDetail::finite(index)) return std::numeric_limits<double>::quiet_NaN();
-        const auto last = static_cast<std::size_t>(pointCount());
+        const auto last = static_cast<std::size_t>(count);
         const double clamped = std::clamp(index, 0.0, static_cast<double>(last));
         const auto low = static_cast<std::size_t>(clamped);
         const auto high = std::min(low + 1, last);
@@ -46,17 +49,13 @@ public:
         const double upper = at(high);
         return lower + (upper - lower) * fraction;
     }
-
-protected:
-    [[nodiscard]] virtual constexpr int pointCount() const noexcept = 0;
 };
 
-// 派生类型提供轴种类 uniform、点数 count、覆盖终点 stop 和整数坐标 at；非均匀映射还提供 edges。
+// 点数由 Mapping 提供。派生类型提供轴种类 uniform、覆盖终点 stop 和整数坐标 at；非均匀映射还提供 edges。
 template<class T>
-concept MappingLike = std::derived_from<T, Mapping> && std::default_initializable<T>
+concept MappingLike = std::derived_from<T, Mapping<T::count>> && std::default_initializable<T>
     && requires(const T &axis, std::size_t index) {
         { T::uniform } -> std::convertible_to<bool>;
-        { T::count } -> std::convertible_to<int>;
         { T::stop } -> std::convertible_to<double>;
         { axis.at(index) } -> std::same_as<double>;
     } && (T::uniform || requires { T::edges; });
@@ -64,7 +63,7 @@ concept MappingLike = std::derived_from<T, Mapping> && std::default_initializabl
 // 线性映射：起点、步长、点数是静态模板值。步长是权威值——用覆盖终点反推步长要做除法，
 // 既有舍入也说不清末点边界归谁；覆盖终点由乘加导出，是末点的右边界（不含在点内）。
 template<double Start, double Step, int Count>
-struct LinearMapping : public Mapping
+struct LinearMapping : public Mapping<Count>
 {
     static_assert(Count > 0, "点数须为正");
     static_assert(MappingDetail::finite(Start) && MappingDetail::finite(Step),
@@ -72,8 +71,6 @@ struct LinearMapping : public Mapping
     static constexpr bool uniform = true;
     static constexpr double start = Start;
     static constexpr double step = Step;
-    static constexpr int count = Count;
-
     static constexpr double stop = Start + Step * static_cast<double>(Count);
     static_assert(MappingDetail::finite(stop), "轴的覆盖终点须有限");
 
@@ -86,26 +83,19 @@ struct LinearMapping : public Mapping
         if (MappingDetail::abs(Step) <= std::numeric_limits<double>::epsilon() * magnitude) return 0.0;
         return std::clamp((coordinate - Start) / Step, 0.0, static_cast<double>(Count));
     }
-
-protected:
-    [[nodiscard]] constexpr int pointCount() const noexcept override { return count; }
 };
 
 // 非线性表的逐点坐标由模板实参的 constexpr 函数在编译期生成并静态持有。
 // std::array<double, N>（N = 点数 + 1，末项是覆盖终点）；坐标不进类型名，大表也不会撑爆 QML 元类型签名。
 template<auto Table>
-struct NonLinearMappingBase : public Mapping
+struct NonLinearMappingBase : public Mapping<static_cast<int>(Table().size()) - 1>
 {
     static constexpr bool uniform = false;
     static constexpr auto edges = Table();
     static_assert(edges.size() > 1, "表映射至少需要首点坐标和覆盖终点");
-    static constexpr int count = static_cast<int>(edges.size()) - 1;
     static constexpr double stop = edges.back();
 
     [[nodiscard]] constexpr double at(std::size_t index) const noexcept override { return edges[index]; }
-
-protected:
-    [[nodiscard]] constexpr int pointCount() const noexcept override { return count; }
 };
 
 // 单调非线性映射在编译期校验表，并提供反查。
@@ -136,7 +126,7 @@ public:
         const double low = std::min(first, last), high = std::max(first, last);
         if (coordinate < low || coordinate > high)
             return MappingDetail::abs(coordinate - first) <= MappingDetail::abs(coordinate - last)
-                ? 0.0 : static_cast<double>(edges.size() - 1);
+                ? 0.0 : static_cast<double>(Base::count);
         const bool ascending = first <= last;
         const auto it = ascending ? std::lower_bound(edges.begin(), edges.end(), coordinate)
                                   : std::lower_bound(edges.begin(), edges.end(), coordinate, std::greater<double>{});
@@ -170,7 +160,7 @@ concept MonotonicMappingLike = MappingLike<T> && (T::uniform || MappingDetail::i
         { T::indexAt(coordinate) } -> std::same_as<double>;
     };
 
-static_assert(std::is_abstract_v<Mapping> && std::has_virtual_destructor_v<Mapping>);
+static_assert(std::is_abstract_v<Mapping<1>> && std::has_virtual_destructor_v<Mapping<1>>);
 static_assert(ValueObject<LinearMapping<0.0, 1.0, 1>>);
 
 namespace MappingDetail

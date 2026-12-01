@@ -8,13 +8,10 @@
 
 namespace
 {
-struct UnbasedMapping
+struct IndependentAxis : Mapping<2>
 {
-    static constexpr bool uniform = true;
-    static constexpr int count = 2;
     static constexpr double stop = 4.0;
-    static constexpr double at(std::size_t i) noexcept { return 2.0 * static_cast<double>(i); }
-    static constexpr double interpolate(double i) noexcept { return 2.0 * i; }
+    [[nodiscard]] constexpr double at(std::size_t i) const noexcept override { return 2.0 * static_cast<double>(i); }
 };
 
 constexpr std::array<double, 3> axisEdges() { return {0.0, 2.0, 8.0}; }
@@ -30,11 +27,12 @@ struct LookupWithIndexAt : NonLinearMappingBase<lookupValues>
     static constexpr double indexAt(double) noexcept { return 0.0; }
 };
 
-static_assert(ValueObject<UnbasedMapping>);
+static_assert(ValueObject<IndependentAxis>);
 static_assert(ValueObject<LookupWithIndexAt>);
-static_assert(!MappingLike<UnbasedMapping>);
+static_assert(!MappingLike<IndependentAxis>);
 static_assert(std::derived_from<NonLinearAxis, NonLinearMappingBase<axisEdges>>);
 static_assert(std::derived_from<LookupAxis, NonLinearMappingBase<lookupValues>>);
+static_assert(LinearMappingLike<LinearAxis> && !LinearMappingLike<NonLinearAxis> && !LinearMappingLike<LookupAxis>);
 static_assert(MonotonicMappingLike<LinearAxis> && MonotonicMappingLike<NonLinearAxis>);
 static_assert(MonotonicMappingLike<NonLinearMapping<descendingEdges>>);
 static_assert(MonotonicMappingLike<NonLinearMapping<repeatedEdges>>);

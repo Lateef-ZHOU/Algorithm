@@ -53,14 +53,6 @@ public:
     }
 };
 
-// 点数由 Mapping 提供。派生类型提供轴种类 uniform、覆盖终点 stop 和整数坐标 at；非均匀映射还提供 edges。
-template<class T>
-concept MappingLike = std::derived_from<T, Mapping<T::count>> && std::default_initializable<T>
-    && requires {
-        { T::uniform } -> std::convertible_to<bool>;
-        { T::stop } -> std::convertible_to<double>;
-    } && (T::uniform || requires { T::edges; });
-
 // 线性映射：起点、步长、点数是静态模板值。步长是权威值——用覆盖终点反推步长要做除法，
 // 既有舍入也说不清末点边界归谁；覆盖终点由乘加导出，是末点的右边界（不含在点内）。
 template<double Start, double Step, int Count>
@@ -68,7 +60,6 @@ struct LinearMapping : public Mapping<Count>
 {
     static_assert(MappingDetail::finite(Start) && MappingDetail::finite(Step),
                   "轴起点与步长须有限");
-    static constexpr bool uniform = true;
     static constexpr double start = Start;
     static constexpr double step = Step;
     static constexpr double stop = Start + Step * static_cast<double>(Count);
@@ -90,7 +81,6 @@ struct LinearMapping : public Mapping<Count>
 template<auto Table>
 struct NonLinearMappingBase : public Mapping<static_cast<int>(Table().size()) - 1>
 {
-    static constexpr bool uniform = false;
     static constexpr auto edges = Table();
     static constexpr double stop = edges.back();
 
@@ -145,6 +135,13 @@ struct TableMapping : public NonLinearMappingBase<Table>
 
 namespace MappingDetail
 {
+// 通过基类指针的模板推导识别轴的表示方式。
+template<double Start, double Step, int Count>
+constexpr std::true_type isLinear(const LinearMapping<Start, Step, Count> *) noexcept { return {}; }
+
+template<auto Table>
+constexpr std::false_type isLinear(const NonLinearMappingBase<Table> *) noexcept { return {}; }
+
 template<class T>
 inline constexpr bool isMonotonicTable = false;
 
@@ -152,9 +149,21 @@ template<auto Edges>
 inline constexpr bool isMonotonicTable<NonLinearMapping<Edges>> = true;
 }
 
+template<class T>
+concept MappingLike = std::derived_from<T, Mapping<T::count>> && std::default_initializable<T>
+    && requires(const T *axis) {
+        { T::stop } -> std::convertible_to<double>;
+        MappingDetail::isLinear(axis);
+    };
+
+template<class T>
+concept LinearMappingLike = MappingLike<T> && requires(const T *axis) {
+    { MappingDetail::isLinear(axis) } -> std::same_as<std::true_type>;
+};
+
 // 有反查接口的线性轴，以及已通过表校验的非线性轴。
 template<class T>
-concept MonotonicMappingLike = MappingLike<T> && (T::uniform || MappingDetail::isMonotonicTable<T>)
+concept MonotonicMappingLike = MappingLike<T> && (LinearMappingLike<T> || MappingDetail::isMonotonicTable<T>)
     && requires(double coordinate) {
         { T::indexAt(coordinate) } -> std::same_as<double>;
     };

@@ -1,29 +1,16 @@
 #pragma once
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <concepts>
 #include <cstddef>
 #include <memory>
-#include <optional>
 
 #include "Grid2D.h"
 #include "Math/Matrix.h"
 
 namespace GridSmoothingDetail
 {
-[[nodiscard]] inline std::optional<LinAlg::Vec3> normalizeWeights(const LinAlg::Vec3 &weights) noexcept
-{
-    const double a = weights.x(), b = weights.y(), c = weights.z();
-    if (!std::isfinite(a) || !std::isfinite(b) || !std::isfinite(c) || a < 0 || b < 0 || c < 0)
-        return std::nullopt;
-    const double maximum = std::max({a, b, c});
-    if (maximum == 0)
-        return std::nullopt;
-    const double first = a / maximum, center = b / maximum, last = c / maximum;
-    const double sum = first + center + last;
-    return LinAlg::Vec3{first / sum, center / sum, last / sum};
-}
-
 template<Grid2DLike Grid>
 [[nodiscard]] std::shared_ptr<const Grid> smoothAlongRows(
     const std::shared_ptr<const Grid> &source, const LinAlg::Vec3 &weights)
@@ -87,14 +74,27 @@ template<Grid2DLike Grid>
     constexpr auto rows = static_cast<std::size_t>(Grid::RowAxisType::count);
     constexpr auto columns = static_cast<std::size_t>(Grid::ColumnAxisType::count);
 
-    const auto vertical = normalizeWeights(rowWeights);
-    const auto horizontal = normalizeWeights(columnWeights);
-    if (!source || !vertical || !horizontal)
+    if (!source)
         return {};
 
+    std::array axisWeights{rowWeights, columnWeights};
+    for (auto &weights : axisWeights) {
+        const double a = weights.x(), b = weights.y(), c = weights.z();
+        if (!std::isfinite(a) || !std::isfinite(b) || !std::isfinite(c) || a < 0 || b < 0 || c < 0)
+            return {};
+        const double maximum = std::max({a, b, c});
+        if (maximum == 0)
+            return {};
+
+        // 先按最大项缩放，让 Vec3 除法的除数落在 [1, 3]。
+        const LinAlg::Vec3 scaled{a / maximum, b / maximum, c / maximum};
+        weights = *(scaled / (scaled.x() + scaled.y() + scaled.z()));
+    }
+
     if constexpr (rows != 0 && columns != 0) {
-        const auto intermediate = smoothAlongRows(source, *vertical);
-        return smoothAlongColumns(intermediate, *horizontal);
+        const auto &[vertical, horizontal] = axisWeights;
+        const auto intermediate = smoothAlongRows(source, vertical);
+        return smoothAlongColumns(intermediate, horizontal);
     }
     return std::make_shared<Grid>();
 }

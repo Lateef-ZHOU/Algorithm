@@ -60,11 +60,12 @@ int main()
     (*lineValues)[1] = -3;
     const std::shared_ptr<const Line> line = lineValues;
     const Vec3 identity{0, 1, 0};
-    const double large = std::numeric_limits<double>::max();
-    const auto identityResult = smoothGrid(line, Vec3{large, large, large}, identity);
-    if (!(identityResult && std::abs((*identityResult)[0] - 7.0) <= 1e-12
-          && std::abs((*identityResult)[1] + 3.0) <= 1e-12))
-        return 3;
+    for (const double magnitude : {std::numeric_limits<double>::max(), std::numeric_limits<double>::denorm_min()}) {
+        const auto identityResult = smoothGrid(line, Vec3{magnitude, magnitude, magnitude}, Vec3{0, magnitude, 0});
+        if (!(identityResult && std::abs((*identityResult)[0] - 7.0) <= 1e-12
+              && std::abs((*identityResult)[1] + 3.0) <= 1e-12))
+            return 3;
+    }
     if (smoothGrid(std::shared_ptr<const Line>{}, identity, identity)
         || smoothGrid(line, Vec3{}, identity)
         || smoothGrid(line, identity, Vec3{1, -1, 1})

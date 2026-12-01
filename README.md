@@ -27,6 +27,8 @@
 
 `GridSmoothing.h` 的 `smoothGrid(source, rowWeights, columnWeights)` 接受浮点二维网格的只读共享指针，输出同一网格类型的只读共享指针。距离方向对应行下标，频率方向对应列下标。每遍创建同类型网格，完成后以只读共享指针交付。第一遍沿行下标平滑，第二遍读取它的结果并沿列下标平滑。两遍都用 OpenMP 按整行静态分配，线程数由 OpenMP 运行时决定。每轴的前、中、后权重在归一化前后均用 `LinAlg::Vec3` 表示，格点直接做三项乘加。网格外使用最近端点。空输入或含负数、非有限值、全零的权重返回空。
 
+每轴权重先按最大项缩放，再用 `Vec3::operator/` 除以权重和。缩放后的和在 `[1, 3]` 内。
+
 包含 `GridSmoothing.h` 的 CMake 目标需查找 OpenMP 的 CXX 组件，并在 `Lidar::Algorithm` 之外链接 `OpenMP::OpenMP_CXX`。
 
 ## 2026-11-26：墙钟元素（用户定）

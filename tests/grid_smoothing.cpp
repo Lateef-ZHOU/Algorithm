@@ -10,12 +10,15 @@ using LinAlg::Vec3;
 
 namespace
 {
-struct EmptyAxis : Mapping<EmptyAxis>
+struct EmptyAxis : Mapping
 {
     static constexpr bool uniform = true;
     static constexpr int count = 0;
     static constexpr double stop = 0.0;
-    static constexpr double at(std::size_t) noexcept { return 0.0; }
+    [[nodiscard]] constexpr double at(std::size_t) const noexcept override { return 0.0; }
+
+protected:
+    [[nodiscard]] constexpr int pointCount() const noexcept override { return count; }
 };
 
 template<MappingLike RowAxis, MappingLike ColumnAxis>

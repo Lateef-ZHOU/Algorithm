@@ -25,7 +25,7 @@ using LinearAxis = LinearMapping<0.0, 2.0, 2>;
 using NonLinearAxis = NonLinearMapping<axisEdges>;
 using LookupAxis = TableMapping<lookupValues>;
 
-struct LookupWithIndexAt : NonLinearMappingBase<LookupWithIndexAt, lookupValues>
+struct LookupWithIndexAt : NonLinearMappingBase<lookupValues>
 {
     static constexpr double indexAt(double) noexcept { return 0.0; }
 };
@@ -33,16 +33,16 @@ struct LookupWithIndexAt : NonLinearMappingBase<LookupWithIndexAt, lookupValues>
 static_assert(ValueObject<UnbasedMapping>);
 static_assert(ValueObject<LookupWithIndexAt>);
 static_assert(!MappingLike<UnbasedMapping>);
-static_assert(std::derived_from<NonLinearAxis, NonLinearMappingBase<NonLinearAxis, axisEdges>>);
-static_assert(std::derived_from<LookupAxis, NonLinearMappingBase<LookupAxis, lookupValues>>);
+static_assert(std::derived_from<NonLinearAxis, NonLinearMappingBase<axisEdges>>);
+static_assert(std::derived_from<LookupAxis, NonLinearMappingBase<lookupValues>>);
 static_assert(MonotonicMappingLike<LinearAxis> && MonotonicMappingLike<NonLinearAxis>);
 static_assert(MonotonicMappingLike<NonLinearMapping<descendingEdges>>);
 static_assert(MonotonicMappingLike<NonLinearMapping<repeatedEdges>>);
 static_assert(MappingLike<LookupAxis> && !MonotonicMappingLike<LookupAxis>);
 static_assert(MappingLike<LookupWithIndexAt> && !MonotonicMappingLike<LookupWithIndexAt>);
-static_assert(LinearAxis::interpolate(1.5) == 3.0);
-static_assert(NonLinearAxis::interpolate(1.5) == 5.0);
-static_assert(LookupAxis::interpolate(0.5) == 3.0);
+static_assert(static_cast<const Mapping &>(LinearAxis{}).interpolate(1.5) == 3.0);
+static_assert(static_cast<const Mapping &>(NonLinearAxis{}).interpolate(1.5) == 5.0);
+static_assert(static_cast<const Mapping &>(LookupAxis{}).interpolate(0.5) == 3.0);
 }
 
 static_assert(std::is_same_v<decltype(LinAlg::Mat3{} / 2.0), std::optional<LinAlg::Mat3>>);

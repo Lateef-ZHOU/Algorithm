@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <functional>
 #include <limits>
+#include <type_traits>
 
 #include "ObjectPolicy.h"
 
@@ -26,37 +27,44 @@ namespace MappingDetail
 
 } // namespace MappingDetail
 
-template<class Derived>
-struct Mapping
+class Mapping
 {
+public:
+    virtual constexpr ~Mapping() = default;
+    [[nodiscard]] virtual constexpr double at(std::size_t index) const noexcept = 0;
+
     // 分数下标在相邻点间线性插值；越界取端点，非有限输入返回 NaN。
-    [[nodiscard]] static constexpr double interpolate(const double index) noexcept
+    [[nodiscard]] constexpr double interpolate(const double index) const noexcept
     {
         if (!MappingDetail::finite(index)) return std::numeric_limits<double>::quiet_NaN();
-        const auto last = static_cast<std::size_t>(Derived::count);
+        const auto last = static_cast<std::size_t>(pointCount());
         const double clamped = std::clamp(index, 0.0, static_cast<double>(last));
         const auto low = static_cast<std::size_t>(clamped);
         const auto high = std::min(low + 1, last);
         const double fraction = clamped - static_cast<double>(low);
-        const double lower = Derived::at(low);
-        const double upper = Derived::at(high);
+        const double lower = at(low);
+        const double upper = at(high);
         return lower + (upper - lower) * fraction;
     }
+
+protected:
+    [[nodiscard]] virtual constexpr int pointCount() const noexcept = 0;
 };
 
 // 派生类型提供轴种类 uniform、点数 count、覆盖终点 stop 和整数坐标 at；非均匀映射还提供 edges。
 template<class T>
-concept MappingLike = std::derived_from<T, Mapping<T>> && requires(std::size_t index) {
-    { T::uniform } -> std::convertible_to<bool>;
-    { T::count } -> std::convertible_to<int>;
-    { T::stop } -> std::convertible_to<double>;
-    { T::at(index) } -> std::same_as<double>;
-} && (T::uniform || requires { T::edges; });
+concept MappingLike = std::derived_from<T, Mapping> && std::default_initializable<T>
+    && requires(const T &axis, std::size_t index) {
+        { T::uniform } -> std::convertible_to<bool>;
+        { T::count } -> std::convertible_to<int>;
+        { T::stop } -> std::convertible_to<double>;
+        { axis.at(index) } -> std::same_as<double>;
+    } && (T::uniform || requires { T::edges; });
 
 // 线性映射：起点、步长、点数是静态模板值。步长是权威值——用覆盖终点反推步长要做除法，
 // 既有舍入也说不清末点边界归谁；覆盖终点由乘加导出，是末点的右边界（不含在点内）。
 template<double Start, double Step, int Count>
-struct LinearMapping : public Mapping<LinearMapping<Start, Step, Count>>
+struct LinearMapping : public Mapping
 {
     static_assert(Count > 0, "点数须为正");
     static_assert(MappingDetail::finite(Start) && MappingDetail::finite(Step),
@@ -69,7 +77,7 @@ struct LinearMapping : public Mapping<LinearMapping<Start, Step, Count>>
     static constexpr double stop = Start + Step * static_cast<double>(Count);
     static_assert(MappingDetail::finite(stop), "轴的覆盖终点须有限");
 
-    [[nodiscard]] static constexpr double at(std::size_t index) noexcept
+    [[nodiscard]] constexpr double at(std::size_t index) const noexcept override
     { return Start + Step * static_cast<double>(index); }
     [[nodiscard]] static constexpr double indexAt(const double coordinate) noexcept
     {
@@ -78,12 +86,15 @@ struct LinearMapping : public Mapping<LinearMapping<Start, Step, Count>>
         if (MappingDetail::abs(Step) <= std::numeric_limits<double>::epsilon() * magnitude) return 0.0;
         return std::clamp((coordinate - Start) / Step, 0.0, static_cast<double>(Count));
     }
+
+protected:
+    [[nodiscard]] constexpr int pointCount() const noexcept override { return count; }
 };
 
 // 非线性表的逐点坐标由模板实参的 constexpr 函数在编译期生成并静态持有。
 // std::array<double, N>（N = 点数 + 1，末项是覆盖终点）；坐标不进类型名，大表也不会撑爆 QML 元类型签名。
-template<class Derived, auto Table>
-struct NonLinearMappingBase : public Mapping<Derived>
+template<auto Table>
+struct NonLinearMappingBase : public Mapping
 {
     static constexpr bool uniform = false;
     static constexpr auto edges = Table();
@@ -91,15 +102,18 @@ struct NonLinearMappingBase : public Mapping<Derived>
     static constexpr int count = static_cast<int>(edges.size()) - 1;
     static constexpr double stop = edges.back();
 
-    [[nodiscard]] static constexpr double at(std::size_t index) noexcept { return edges[index]; }
+    [[nodiscard]] constexpr double at(std::size_t index) const noexcept override { return edges[index]; }
+
+protected:
+    [[nodiscard]] constexpr int pointCount() const noexcept override { return count; }
 };
 
 // 单调非线性映射在编译期校验表，并提供反查。
 template<auto Edges>
-struct NonLinearMapping : public NonLinearMappingBase<NonLinearMapping<Edges>, Edges>
+struct NonLinearMapping : public NonLinearMappingBase<Edges>
 {
 private:
-    using Base = NonLinearMappingBase<NonLinearMapping<Edges>, Edges>;
+    using Base = NonLinearMappingBase<Edges>;
 
     // 坐标有限，且整条非降或非增。允许相邻坐标相等。
     [[nodiscard]] static constexpr bool monotonic() noexcept
@@ -136,7 +150,7 @@ public:
 
 // 任意表映射允许坐标折返，供逐点值映射使用。
 template<auto Table>
-struct TableMapping : public NonLinearMappingBase<TableMapping<Table>, Table>
+struct TableMapping : public NonLinearMappingBase<Table>
 {
 };
 
@@ -156,10 +170,11 @@ concept MonotonicMappingLike = MappingLike<T> && (T::uniform || MappingDetail::i
         { T::indexAt(coordinate) } -> std::same_as<double>;
     };
 
-static_assert(ValueObject<Mapping<LinearMapping<0.0, 1.0, 1>>>);
+static_assert(std::is_abstract_v<Mapping> && std::has_virtual_destructor_v<Mapping>);
+static_assert(ValueObject<LinearMapping<0.0, 1.0, 1>>);
 
 namespace MappingDetail
 {
 constexpr std::array<double, 2> policyEdges() noexcept { return {0.0, 1.0}; }
-static_assert(ValueObject<NonLinearMappingBase<NonLinearMapping<policyEdges>, policyEdges>>);
+static_assert(ValueObject<NonLinearMappingBase<policyEdges>>);
 }

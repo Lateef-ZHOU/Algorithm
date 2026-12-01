@@ -17,7 +17,7 @@
 
 `AxisMapping.h` 提供线性、单调非线性和逐点表映射。`Grid2D.h` 提供固定存储 `double` 的行主序定长网格，行列尺寸由两个映射确定。`Grid2D` 的构造和析构均为 `protected`，由具体网格类型公开构造并持有。网格只从左值借出只读行视图，借用不延长网格寿命，网格保持固定身份。
 
-`MappingLike` 要求类型公开、无歧义地继承 `Mapping<自身类型>`，并提供轴种类、点数、覆盖终点、整数查值及非均匀轴的坐标表。`Mapping` 根据点数和整数查值提供共用的 `interpolate()`。
+`MappingLike` 要求轴类型可默认构造并公开继承 `Mapping`。轴种类、点数、覆盖终点和非均匀坐标表是静态规格，网格按静态点数定长。`Mapping::interpolate()` 通过轴对象的虚函数读取点数和整数坐标。
 
 `LinearMapping` 用起点和步长表达线性轴。非线性表轴从 `NonLinearMappingBase` 共用坐标表、点数、覆盖终点和整数查值。`NonLinearMapping` 校验坐标有限且非降或非增，并提供反查。`TableMapping` 允许任意逐点值，提供正向查值和插值。`MonotonicMappingLike` 接受带 `indexAt()` 的线性轴和已校验的单调非线性轴。
 

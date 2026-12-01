@@ -13,7 +13,7 @@
 //
 // 映射描述「下标 → 坐标」，帧与图的维度只认映射，不看物理含义。
 // 线性映射由起点、步长、点数确定；非线性映射由逐点坐标表确定，表由 constexpr 函数生成、
-// 映射内部静态持有。非线性表只要求有限且单调（非降或非增，允许相等）。
+// 映射内部静态持有。表映射分为经校验的单调表和取值任意的表。
 //
 // 禁止前置声明：类型先定义后使用，概念写在定义之后。
 // ============================================================
@@ -53,12 +53,6 @@ concept MappingLike = std::derived_from<T, Mapping<T>> && requires(std::size_t i
     { T::at(index) } -> std::same_as<double>;
 } && (T::uniform || requires { T::edges; });
 
-// 单调映射额外支持坐标到分数下标的反查；非单调 TableMapping 不提供该能力。
-template<class T>
-concept MonotonicMappingLike = MappingLike<T> && requires(double coordinate) {
-    { T::indexAt(coordinate) } -> std::same_as<double>;
-};
-
 // 线性映射：起点、步长、点数是静态模板值。步长是权威值——用覆盖终点反推步长要做除法，
 // 既有舍入也说不清末点边界归谁；覆盖终点由乘加导出，是末点的右边界（不含在点内）。
 template<double Start, double Step, int Count>
@@ -86,35 +80,44 @@ struct LinearMapping : public Mapping<LinearMapping<Start, Step, Count>>
     }
 };
 
-// 非线性映射：逐点坐标由模板实参的 constexpr 函数在编译期生成，映射自己静态持有
+// 非线性表的逐点坐标由模板实参的 constexpr 函数在编译期生成并静态持有。
 // std::array<double, N>（N = 点数 + 1，末项是覆盖终点）；坐标不进类型名，大表也不会撑爆 QML 元类型签名。
-template<auto Edges>
-struct NonLinearMapping : public Mapping<NonLinearMapping<Edges>>
+template<class Derived, auto Table>
+struct NonLinearMappingBase : public Mapping<Derived>
 {
     static constexpr bool uniform = false;
-    static constexpr auto edges = Edges();
+    static constexpr auto edges = Table();
+    static_assert(edges.size() > 1, "表映射至少需要首点坐标和覆盖终点");
+    static constexpr int count = static_cast<int>(edges.size()) - 1;
+    static constexpr double stop = edges.back();
 
+    [[nodiscard]] static constexpr double at(std::size_t index) noexcept { return edges[index]; }
+};
+
+// 单调非线性映射在编译期校验表，并提供反查。
+template<auto Edges>
+struct NonLinearMapping : public NonLinearMappingBase<NonLinearMapping<Edges>, Edges>
+{
 private:
+    using Base = NonLinearMappingBase<NonLinearMapping<Edges>, Edges>;
+
     // 坐标有限，且整条非降或非增。允许相邻坐标相等。
     [[nodiscard]] static constexpr bool monotonic() noexcept
     {
+        const auto &edges = Base::edges;
         if (!std::ranges::all_of(edges, MappingDetail::finite)) return false;
         if (edges.front() <= edges.back()) return std::ranges::is_sorted(edges);
         return std::ranges::is_sorted(edges, std::ranges::greater{});
     }
 
+    static_assert(Base::edges.size() < 2 || monotonic(), "非线性映射的坐标须有限且单调（非降或非增）");
+
 public:
-    static_assert(edges.size() > 1, "非线性映射至少需要首点坐标和覆盖终点");
-    static_assert(edges.size() < 2 || monotonic(), "非线性映射的坐标须有限且单调（非降或非增）");
-    static constexpr int count = static_cast<int>(edges.size()) - 1;
-    static constexpr double stop = edges.back();
-
-    [[nodiscard]] static constexpr double at(std::size_t index) noexcept { return edges[index]; }
-
     // 只反查本类型已在编译期验证过的单调坐标表。
     [[nodiscard]] static constexpr double indexAt(const double coordinate) noexcept
     {
         if (!MappingDetail::finite(coordinate)) return std::numeric_limits<double>::quiet_NaN();
+        const auto &edges = Base::edges;
         const double first = edges.front(), last = edges.back();
         const double low = std::min(first, last), high = std::max(first, last);
         if (coordinate < low || coordinate > high)
@@ -131,17 +134,32 @@ public:
     }
 };
 
-// 非单调表映射：逐点值任意，供风速等「值映射」使用；轴仍用 NonLinearMapping 保证单调。
+// 任意表映射允许坐标折返，供逐点值映射使用。
 template<auto Table>
-struct TableMapping : public Mapping<TableMapping<Table>>
+struct TableMapping : public NonLinearMappingBase<TableMapping<Table>, Table>
 {
-    static constexpr bool uniform = false;
-    static constexpr auto edges = Table();
-    static_assert(edges.size() > 1, "表映射至少需要两个点");
-    static constexpr int count = static_cast<int>(edges.size()) - 1;
-    static constexpr double stop = edges.back();
-
-    [[nodiscard]] static constexpr double at(std::size_t index) noexcept { return edges[index]; }
 };
 
+namespace MappingDetail
+{
+template<class T>
+inline constexpr bool isMonotonicTable = false;
+
+template<auto Edges>
+inline constexpr bool isMonotonicTable<NonLinearMapping<Edges>> = true;
+}
+
+// 有反查接口的线性轴，以及已通过表校验的非线性轴。
+template<class T>
+concept MonotonicMappingLike = MappingLike<T> && (T::uniform || MappingDetail::isMonotonicTable<T>)
+    && requires(double coordinate) {
+        { T::indexAt(coordinate) } -> std::same_as<double>;
+    };
+
 static_assert(ValueObject<Mapping<LinearMapping<0.0, 1.0, 1>>>);
+
+namespace MappingDetail
+{
+constexpr std::array<double, 2> policyEdges() noexcept { return {0.0, 1.0}; }
+static_assert(ValueObject<NonLinearMappingBase<NonLinearMapping<policyEdges>, policyEdges>>);
+}

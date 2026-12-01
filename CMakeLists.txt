@@ -17,7 +17,12 @@ endif()
 add_library(LidarAlgorithm INTERFACE)
 add_library(Lidar::Algorithm ALIAS LidarAlgorithm)
 target_compile_features(LidarAlgorithm INTERFACE cxx_std_20)
-target_include_directories(LidarAlgorithm INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/include")
+target_include_directories(LidarAlgorithm INTERFACE
+    "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/include/Math"
+    "${CMAKE_CURRENT_SOURCE_DIR}/include/Fit"
+    "${CMAKE_CURRENT_SOURCE_DIR}/include/Grid"
+    "${CMAKE_CURRENT_SOURCE_DIR}/include/History")
 target_link_libraries(LidarAlgorithm INTERFACE Boost::circular_buffer Threads::Threads)
 
 # 作为依赖时不接管宿主的测试开关。

@@ -1,3 +1,12 @@
+## 头文件目录
+
+- `include/Math/` 提供矩阵、向量和旋转。
+- `include/Fit/` 提供通用最小二乘与高斯拟合。
+- `include/Grid/` 提供坐标映射、二维网格和平滑。
+- `include/History/` 提供墙钟历史。共享的 `ObjectPolicy.h` 放在 `include/` 根目录。
+
+链接 `Lidar::Algorithm` 的调用方可以沿用原来的短头文件名。直接使用编译器时，可把 `include/` 加入搜索路径并使用带目录的头文件名，例如 `<Fit/GaussianFit.h>`。
+
 ## 通用最小二乘拟合
 
 `LeastSquaresFit<N>` 提供 Levenberg–Marquardt 迭代，初值和结果均为 `std::array<double, N>`。迭代器用同一组逐项闭区间投影初值和候选参数，可用无穷表示无界。上下界错误会抛出 `std::invalid_argument`。具体模型用 `evaluate(x, params)` 同时给出模型值和参数偏导，`x` 为零基采样下标。输入只在同步拟合期间借用。

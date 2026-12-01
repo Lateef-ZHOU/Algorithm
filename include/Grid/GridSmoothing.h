@@ -13,7 +13,7 @@
 #include <vector>
 
 #include "Grid2D.h"
-#include "Matrix.h"
+#include "Math/Matrix.h"
 
 namespace GridSmoothingDetail
 {

@@ -9,7 +9,6 @@
 #include <optional>
 #include <span>
 #include <thread>
-#include <type_traits>
 #include <vector>
 
 #include "Grid2D.h"
@@ -32,17 +31,16 @@ using Weights = std::array<double, 3>;
     return Weights{first / sum, center / sum, last / sum};
 }
 
-template<class Accum>
-[[nodiscard]] Accum weighted(Accum before, Accum center, Accum after, const Weights &weights) noexcept
+[[nodiscard]] inline double weighted(double before, double center, double after, const Weights &weights) noexcept
 {
-    return (weights[0] == 0 ? Accum{} : before * weights[0])
-         + (weights[1] == 0 ? Accum{} : center * weights[1])
-         + (weights[2] == 0 ? Accum{} : after * weights[2]);
+    return (weights[0] == 0 ? 0.0 : before * weights[0])
+         + (weights[1] == 0 ? 0.0 : center * weights[1])
+         + (weights[2] == 0 ? 0.0 : after * weights[2]);
 }
 
-template<class Grid, class Accum>
+template<Grid2DLike Grid>
 void smoothAlongRows(std::size_t first, std::size_t last, const Grid &source,
-                     std::span<Accum> intermediate, const Weights &weights) noexcept
+                     std::span<double> intermediate, const Weights &weights) noexcept
 {
     constexpr auto rows = static_cast<std::size_t>(Grid::RowAxisType::count);
     constexpr auto columns = static_cast<std::size_t>(Grid::ColumnAxisType::count);
@@ -51,22 +49,21 @@ void smoothAlongRows(std::size_t first, std::size_t last, const Grid &source,
         const auto center = source.row(row);
         const auto after = source.row(std::min(row + 1, rows - 1));
         for (std::size_t col = 0; col < columns; ++col)
-            intermediate[row * columns + col] = weighted<Accum>(before[col], center[col], after[col], weights);
+            intermediate[row * columns + col] = weighted(before[col], center[col], after[col], weights);
     }
 }
 
-template<class Accum, class T>
-void smoothAlongColumns(std::size_t first, std::size_t last, std::size_t columns,
-                        std::span<const Accum> intermediate, std::span<T> output, const Weights &weights) noexcept
+inline void smoothAlongColumns(std::size_t first, std::size_t last, std::size_t columns,
+                        std::span<const double> intermediate, std::span<double> output, const Weights &weights) noexcept
 {
     for (std::size_t row = first; row < last; ++row) {
         const auto offset = row * columns;
         for (std::size_t col = 0; col < columns; ++col) {
             const auto before = col == 0 ? 0 : col - 1;
             const auto after = std::min(col + 1, columns - 1);
-            output[offset + col] = static_cast<T>(weighted(
+            output[offset + col] = weighted(
                 intermediate[offset + before], intermediate[offset + col],
-                intermediate[offset + after], weights));
+                intermediate[offset + after], weights);
         }
     }
 }
@@ -89,16 +86,15 @@ void runRowBlocks(std::size_t rows, std::size_t samples, Work work, Args... args
 
 // 权重依次对应前一项、当前项、后一项。每轴独立归一化，网格边缘延拓端点。
 // 空输入或任一组权重含非有限值、负数、全零时返回空。零权重的样本不参与运算。
-template<MappingLike RowAxis, MappingLike ColumnAxis, class Wind, std::floating_point T>
-[[nodiscard]] std::shared_ptr<const Grid2D<RowAxis, ColumnAxis, Wind, T>> smoothGrid(
-    const std::shared_ptr<const Grid2D<RowAxis, ColumnAxis, Wind, T>> &source,
+template<Grid2DLike Grid>
+    requires std::default_initializable<Grid>
+[[nodiscard]] std::shared_ptr<const Grid> smoothGrid(
+    const std::shared_ptr<const Grid> &source,
     const LinAlg::Vec3 &rowWeights, const LinAlg::Vec3 &columnWeights)
 {
     using namespace GridSmoothingDetail;
-    using Grid = Grid2D<RowAxis, ColumnAxis, Wind, T>;
-    using Accum = std::common_type_t<T, double>;
-    constexpr auto rows = static_cast<std::size_t>(RowAxis::count);
-    constexpr auto columns = static_cast<std::size_t>(ColumnAxis::count);
+    constexpr auto rows = static_cast<std::size_t>(Grid::RowAxisType::count);
+    constexpr auto columns = static_cast<std::size_t>(Grid::ColumnAxisType::count);
 
     const auto vertical = normalizeWeights(rowWeights);
     const auto horizontal = normalizeWeights(columnWeights);
@@ -107,12 +103,12 @@ template<MappingLike RowAxis, MappingLike ColumnAxis, class Wind, std::floating_
 
     auto result = std::make_shared<Grid>();
     if constexpr (rows != 0 && columns != 0) {
-        std::vector<Accum> intermediate(rows * columns);
-        runRowBlocks(rows, intermediate.size(), smoothAlongRows<Grid, Accum>,
-                     std::cref(*source), std::span<Accum>{intermediate}, std::cref(*vertical));
-        runRowBlocks(rows, intermediate.size(), smoothAlongColumns<Accum, T>,
-                     columns, std::span<const Accum>{intermediate},
-                     std::span<T>{result->begin(), result->size()}, std::cref(*horizontal));
+        std::vector<double> intermediate(rows * columns);
+        runRowBlocks(rows, intermediate.size(), smoothAlongRows<Grid>,
+                     std::cref(*source), std::span<double>{intermediate}, std::cref(*vertical));
+        runRowBlocks(rows, intermediate.size(), smoothAlongColumns,
+                     columns, std::span<const double>{intermediate},
+                     std::span<double>{result->begin(), result->size()}, std::cref(*horizontal));
     }
     return result;
 }

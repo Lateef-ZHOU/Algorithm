@@ -13,11 +13,10 @@ int main()
     constexpr int count = 256;
     using Range = LinearMapping<0.0, 15.0, count>;
     using Frequency = LinearMapping<80.0, 1.0, count>;
-    using Wind = LinearMapping<0.0, 0.775, count>;
-    using Grid = Grid2D<Range, Frequency, Wind, float>;
+    using Grid = PlainGrid2D<Range, Frequency>;
     auto values = std::make_shared<Grid>();
     for (std::size_t i = 0; i < values->size(); ++i)
-        (*values)[i] = static_cast<float>((i * 17 + i / count * 13) % 97);
+        (*values)[i] = static_cast<double>((i * 17 + i / count * 13) % 97);
     const std::shared_ptr<const Grid> source = values;
 
     const auto smoothed = smoothGrid(source, Vec3{1, 2, 4}, Vec3{3, 1, 2});
@@ -36,11 +35,11 @@ int main()
                     const auto inputCol = static_cast<std::size_t>(std::clamp(col + dc - 1, 0, count - 1));
                     expected += source->row(inputRow)[inputCol] * rowWeights[dr] * columnWeights[dc];
                 }
-            if (std::abs(smoothed->row(row)[col] - expected / 42.0) > 5e-6)
+            if (std::abs(smoothed->row(row)[col] - expected / 42.0) > 1e-12)
                 return 2;
         }
 
-    using Line = Grid2D<LinearMapping<0.0, 1.0, 1>, LinearMapping<0.0, 1.0, 2>>;
+    using Line = PlainGrid2D<LinearMapping<0.0, 1.0, 1>, LinearMapping<0.0, 1.0, 2>>;
     auto lineValues = std::make_shared<Line>();
     (*lineValues)[0] = 7;
     (*lineValues)[1] = std::numeric_limits<double>::quiet_NaN();

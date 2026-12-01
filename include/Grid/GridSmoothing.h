@@ -1,6 +1,5 @@
 #pragma once
 #include <algorithm>
-#include <cmath>
 #include <concepts>
 #include <cstddef>
 #include <memory>
@@ -71,7 +70,7 @@ template<Grid2DLike Grid>
 } // namespace GridSmoothingDetail
 
 // 权重依次对应前一项、当前项、后一项。每轴独立归一化，网格边缘延拓端点。
-// 空指针、负权重、非有限或不可除的权重和返回空指针。零格点返回新网格。
+// 空指针或 Vec3 除法未返回结果时返回空指针。零格点返回新网格。
 template<Grid2DLike Grid>
     requires std::default_initializable<Grid>
 [[nodiscard]] std::shared_ptr<const Grid> smoothGrid(
@@ -79,14 +78,8 @@ template<Grid2DLike Grid>
     const LinAlg::Vec3 &rowWeights, const LinAlg::Vec3 &columnWeights)
 {
     using namespace GridSmoothingDetail;
-    if (!(rowWeights.x() >= 0.0 && rowWeights.y() >= 0.0 && rowWeights.z() >= 0.0
-          && columnWeights.x() >= 0.0 && columnWeights.y() >= 0.0 && columnWeights.z() >= 0.0))
-        return {};
     const double rowSum = rowWeights.x() + rowWeights.y() + rowWeights.z();
     const double columnSum = columnWeights.x() + columnWeights.y() + columnWeights.z();
-    if (!std::isfinite(rowSum) || !std::isfinite(columnSum))
-        return {};
-
     const auto vertical = rowWeights / rowSum;
     const auto horizontal = columnWeights / columnSum;
     if (!vertical || !horizontal)

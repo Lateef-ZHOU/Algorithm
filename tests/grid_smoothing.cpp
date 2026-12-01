@@ -77,8 +77,8 @@ int main()
         || GridSmoothingDetail::smoothAlongColumns(noInput, identity)
         || smoothGrid(noInput, identity, identity)
         || smoothGrid(line, Vec3{}, identity)
-        || smoothGrid(line, identity, Vec3{1, -1, 1})
-        || smoothGrid(line, identity, Vec3{1, 1, std::numeric_limits<double>::infinity()}))
+        || !smoothGrid(line, identity, Vec3{1, -1, 1})
+        || !smoothGrid(line, identity, Vec3{1, 1, std::numeric_limits<double>::infinity()}))
         return 4;
 
     const auto emptyRows = std::make_shared<const TestGrid<EmptyAxis, Frequency>>();

@@ -6,6 +6,8 @@
 #include <functional>
 #include <limits>
 
+#include "ObjectPolicy.h"
+
 // ============================================================
 // AxisMapping.h —— 用于数值轴和逐点值的静态映射。
 //
@@ -38,32 +40,33 @@ template<std::size_t N>
     return nonDecreasing || nonIncreasing;
 }
 
-// 分数下标在相邻点间线性插值；越界取端点，非有限输入返回 NaN。
-template<class Mapping>
-[[nodiscard]] constexpr double interpolate(const double index) noexcept
-{
-    if (!finite(index)) return std::numeric_limits<double>::quiet_NaN();
-    const auto last = static_cast<std::size_t>(Mapping::count);
-    const double clamped = std::clamp(index, 0.0, static_cast<double>(last));
-    const auto low = static_cast<std::size_t>(clamped);
-    const auto high = std::min(low + 1, last);
-    const double fraction = clamped - static_cast<double>(low);
-    const double lower = Mapping::at(low);
-    const double upper = Mapping::at(high);
-    return lower + (upper - lower) * fraction;
-}
-
 } // namespace MappingDetail
 
-// 映射的公共接口：坐标轴种类 uniform、点数 count、覆盖终点 stop、整数坐标 at、分数下标插值 interpolate；
-// 非线性映射还须带逐点边界 edges。
+template<class Derived>
+struct Mapping
+{
+    // 分数下标在相邻点间线性插值；越界取端点，非有限输入返回 NaN。
+    [[nodiscard]] static constexpr double interpolate(const double index) noexcept
+    {
+        if (!MappingDetail::finite(index)) return std::numeric_limits<double>::quiet_NaN();
+        const auto last = static_cast<std::size_t>(Derived::count);
+        const double clamped = std::clamp(index, 0.0, static_cast<double>(last));
+        const auto low = static_cast<std::size_t>(clamped);
+        const auto high = std::min(low + 1, last);
+        const double fraction = clamped - static_cast<double>(low);
+        const double lower = Derived::at(low);
+        const double upper = Derived::at(high);
+        return lower + (upper - lower) * fraction;
+    }
+};
+
+// 派生类型提供轴种类 uniform、点数 count、覆盖终点 stop 和整数坐标 at；非均匀映射还提供 edges。
 template<class T>
-concept MappingLike = requires(std::size_t index, double fraction) {
+concept MappingLike = std::derived_from<T, Mapping<T>> && requires(std::size_t index) {
     { T::uniform } -> std::convertible_to<bool>;
     { T::count } -> std::convertible_to<int>;
     { T::stop } -> std::convertible_to<double>;
     { T::at(index) } -> std::same_as<double>;
-    { T::interpolate(fraction) } -> std::same_as<double>;
 } && (T::uniform || requires { T::edges; });
 
 // 单调映射额外支持坐标到分数下标的反查；非单调 TableMapping 不提供该能力。
@@ -75,7 +78,7 @@ concept MonotonicMappingLike = MappingLike<T> && requires(double coordinate) {
 // 线性映射：起点、步长、点数是静态模板值。步长是权威值——用覆盖终点反推步长要做除法，
 // 既有舍入也说不清末点边界归谁；覆盖终点由乘加导出，是末点的右边界（不含在点内）。
 template<double Start, double Step, int Count>
-struct LinearMapping
+struct LinearMapping : public Mapping<LinearMapping<Start, Step, Count>>
 {
     static_assert(Count > 0, "点数须为正");
     static_assert(MappingDetail::finite(Start) && MappingDetail::finite(Step),
@@ -90,8 +93,6 @@ struct LinearMapping
 
     [[nodiscard]] static constexpr double at(std::size_t index) noexcept
     { return Start + Step * static_cast<double>(index); }
-    [[nodiscard]] static constexpr double interpolate(const double index) noexcept
-    { return MappingDetail::interpolate<LinearMapping>(index); }
     [[nodiscard]] static constexpr double indexAt(const double coordinate) noexcept
     {
         if (!MappingDetail::finite(coordinate)) return std::numeric_limits<double>::quiet_NaN();
@@ -104,7 +105,7 @@ struct LinearMapping
 // 非线性映射：逐点坐标由模板实参的 constexpr 函数在编译期生成，映射自己静态持有
 // std::array<double, N>（N = 点数 + 1，末项是覆盖终点）；坐标不进类型名，大表也不会撑爆 QML 元类型签名。
 template<auto Edges>
-struct NonLinearMapping
+struct NonLinearMapping : public Mapping<NonLinearMapping<Edges>>
 {
     static constexpr bool uniform = false;
     static constexpr auto edges = Edges();
@@ -114,8 +115,6 @@ struct NonLinearMapping
     static constexpr double stop = edges.back();
 
     [[nodiscard]] static constexpr double at(std::size_t index) noexcept { return edges[index]; }
-    [[nodiscard]] static constexpr double interpolate(const double index) noexcept
-    { return MappingDetail::interpolate<NonLinearMapping>(index); }
 
     // 只反查本类型已在编译期验证过的单调坐标表。
     [[nodiscard]] static constexpr double indexAt(const double coordinate) noexcept
@@ -139,7 +138,7 @@ struct NonLinearMapping
 
 // 非单调表映射：逐点值任意，供风速等「值映射」使用；轴仍用 NonLinearMapping 保证单调。
 template<auto Table>
-struct TableMapping
+struct TableMapping : public Mapping<TableMapping<Table>>
 {
     static constexpr bool uniform = false;
     static constexpr auto edges = Table();
@@ -148,6 +147,6 @@ struct TableMapping
     static constexpr double stop = edges.back();
 
     [[nodiscard]] static constexpr double at(std::size_t index) noexcept { return edges[index]; }
-    [[nodiscard]] static constexpr double interpolate(const double index) noexcept
-    { return MappingDetail::interpolate<TableMapping>(index); }
 };
+
+static_assert(ValueObject<Mapping<LinearMapping<0.0, 1.0, 1>>>);

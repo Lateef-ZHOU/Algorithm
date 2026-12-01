@@ -2,8 +2,36 @@
 #include <cmath>
 #include <optional>
 #include <type_traits>
+#include "AxisMapping.h"
 #include "Matrix.h"
 #include "SO3.h"
+
+namespace
+{
+struct UnbasedMapping
+{
+    static constexpr bool uniform = true;
+    static constexpr int count = 2;
+    static constexpr double stop = 4.0;
+    static constexpr double at(std::size_t i) noexcept { return 2.0 * static_cast<double>(i); }
+    static constexpr double interpolate(double i) noexcept { return 2.0 * i; }
+};
+
+constexpr std::array<double, 3> axisEdges() { return {0.0, 2.0, 8.0}; }
+constexpr std::array<double, 3> lookupValues() { return {5.0, 1.0, 3.0}; }
+using LinearAxis = LinearMapping<0.0, 2.0, 2>;
+using NonLinearAxis = NonLinearMapping<axisEdges>;
+using LookupAxis = TableMapping<lookupValues>;
+
+static_assert(ValueObject<UnbasedMapping>);
+static_assert(!MappingLike<UnbasedMapping>);
+static_assert(MonotonicMappingLike<LinearAxis> && MonotonicMappingLike<NonLinearAxis>);
+static_assert(MappingLike<LookupAxis> && !MonotonicMappingLike<LookupAxis>);
+static_assert(LinearAxis::interpolate(1.5) == 3.0);
+static_assert(NonLinearAxis::interpolate(1.5) == 5.0);
+static_assert(LookupAxis::interpolate(0.5) == 3.0);
+}
+
 static_assert(std::is_same_v<decltype(LinAlg::Mat3{} / 2.0), std::optional<LinAlg::Mat3>>);
 static_assert([] {
     constexpr LinAlg::Mat3 matrix{0, -2, 4, 6, -8, 10, 12, -14, 16};

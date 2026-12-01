@@ -16,8 +16,8 @@ template<Grid2DLike Grid>
     const std::shared_ptr<const Grid> &source, const LinAlg::Vec3 &weights)
 {
     using BaseGrid = Grid2D<typename Grid::RowAxisType, typename Grid::ColumnAxisType>;
+    constexpr auto rows = static_cast<std::ptrdiff_t>(Grid::RowAxisType::count);
     constexpr auto columns = static_cast<std::size_t>(Grid::ColumnAxisType::count);
-    constexpr auto rows = columns == 0 ? 0 : static_cast<std::ptrdiff_t>(Grid::RowAxisType::count);
     if (!source)
         return {};
 
@@ -28,12 +28,14 @@ template<Grid2DLike Grid>
 #pragma omp parallel for schedule(static)
     for (std::ptrdiff_t index = 0; index < rows; ++index) {
         const auto row = static_cast<std::size_t>(index);
-        const auto before = input.row(row == 0 ? 0 : row - 1);
-        const auto center = input.row(row);
-        const auto after = input.row(std::min(row + 1, static_cast<std::size_t>(rows - 1)));
+        const auto beforeOffset = (row == 0 ? 0 : row - 1) * columns;
+        const auto rowOffset = row * columns;
+        const auto afterOffset = std::min(row + 1, static_cast<std::size_t>(rows - 1)) * columns;
         for (std::size_t col = 0; col < columns; ++col)
-            output[row * columns + col] =
-                before[col] * weights.x() + center[col] * weights.y() + after[col] * weights.z();
+            output[rowOffset + col] =
+                input[beforeOffset + col] * weights.x()
+                + input[rowOffset + col] * weights.y()
+                + input[afterOffset + col] * weights.z();
     }
     return result;
 }
@@ -43,8 +45,8 @@ template<Grid2DLike Grid>
     const std::shared_ptr<const Grid> &source, const LinAlg::Vec3 &weights)
 {
     using BaseGrid = Grid2D<typename Grid::RowAxisType, typename Grid::ColumnAxisType>;
+    constexpr auto rows = static_cast<std::ptrdiff_t>(Grid::RowAxisType::count);
     constexpr auto columns = static_cast<std::size_t>(Grid::ColumnAxisType::count);
-    constexpr auto rows = columns == 0 ? 0 : static_cast<std::ptrdiff_t>(Grid::RowAxisType::count);
     if (!source)
         return {};
 
@@ -54,13 +56,14 @@ template<Grid2DLike Grid>
 
 #pragma omp parallel for schedule(static)
     for (std::ptrdiff_t row = 0; row < rows; ++row) {
-        const auto offset = static_cast<std::size_t>(row) * columns;
-        const auto values = input.row(static_cast<std::size_t>(row));
+        const auto rowOffset = static_cast<std::size_t>(row) * columns;
         for (std::size_t col = 0; col < columns; ++col) {
             const auto before = col == 0 ? 0 : col - 1;
             const auto after = std::min(col + 1, columns - 1);
-            output[offset + col] =
-                values[before] * weights.x() + values[col] * weights.y() + values[after] * weights.z();
+            output[rowOffset + col] =
+                input[rowOffset + before] * weights.x()
+                + input[rowOffset + col] * weights.y()
+                + input[rowOffset + after] * weights.z();
         }
     }
     return result;

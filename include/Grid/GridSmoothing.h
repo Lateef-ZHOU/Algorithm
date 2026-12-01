@@ -71,7 +71,7 @@ template<Grid2DLike Grid>
 } // namespace GridSmoothingDetail
 
 // 权重依次对应前一项、当前项、后一项。每轴独立归一化，网格边缘延拓端点。
-// 输入为空指针或权重非有限、为负、全零时返回空指针。零格点返回新网格。
+// 空指针、负权重、非有限或不可除的权重和返回空指针。零格点返回新网格。
 template<Grid2DLike Grid>
     requires std::default_initializable<Grid>
 [[nodiscard]] std::shared_ptr<const Grid> smoothGrid(
@@ -82,18 +82,16 @@ template<Grid2DLike Grid>
     if (!(rowWeights.x() >= 0.0 && rowWeights.y() >= 0.0 && rowWeights.z() >= 0.0
           && columnWeights.x() >= 0.0 && columnWeights.y() >= 0.0 && columnWeights.z() >= 0.0))
         return {};
-    const double rowMaximum = std::max({rowWeights.x(), rowWeights.y(), rowWeights.z()});
-    const double columnMaximum = std::max({columnWeights.x(), columnWeights.y(), columnWeights.z()});
-    if (rowMaximum == 0.0 || columnMaximum == 0.0 || !std::isfinite(rowMaximum) || !std::isfinite(columnMaximum))
+    const double rowSum = rowWeights.x() + rowWeights.y() + rowWeights.z();
+    const double columnSum = columnWeights.x() + columnWeights.y() + columnWeights.z();
+    if (!std::isfinite(rowSum) || !std::isfinite(columnSum))
         return {};
 
-    // 先按各轴最大项缩放，让 Vec3 除法的除数落在 [1, 3]。
-    const LinAlg::Vec3 scaledRows{rowWeights.x() / rowMaximum, rowWeights.y() / rowMaximum,
-                                  rowWeights.z() / rowMaximum};
-    const LinAlg::Vec3 scaledColumns{columnWeights.x() / columnMaximum, columnWeights.y() / columnMaximum,
-                                     columnWeights.z() / columnMaximum};
-    const auto vertical = *(scaledRows / (scaledRows.x() + scaledRows.y() + scaledRows.z()));
-    const auto horizontal = *(scaledColumns / (scaledColumns.x() + scaledColumns.y() + scaledColumns.z()));
-    const auto intermediate = smoothAlongRows(source, vertical);
-    return smoothAlongColumns(intermediate, horizontal);
+    const auto vertical = rowWeights / rowSum;
+    const auto horizontal = columnWeights / columnSum;
+    if (!vertical || !horizontal)
+        return {};
+
+    const auto intermediate = smoothAlongRows(source, *vertical);
+    return smoothAlongColumns(intermediate, *horizontal);
 }

@@ -10,13 +10,6 @@ using LinAlg::Vec3;
 
 namespace
 {
-struct EmptyAxis : Mapping<0>
-{
-    static constexpr bool uniform = true;
-    static constexpr double stop = 0.0;
-    [[nodiscard]] constexpr double at(std::size_t) const noexcept override { return 0.0; }
-};
-
 template<MappingLike RowAxis, MappingLike ColumnAxis>
 class TestGrid final : public Grid2D<RowAxis, ColumnAxis>
 {
@@ -79,15 +72,6 @@ int main()
         || !smoothGrid(line, identity, Vec3{1, -1, 1})
         || !smoothGrid(line, identity, Vec3{1, 1, std::numeric_limits<double>::infinity()}))
         return 4;
-
-    const auto emptyRows = std::make_shared<const TestGrid<EmptyAxis, Frequency>>();
-    const auto emptyColumns = std::make_shared<const TestGrid<Range, EmptyAxis>>();
-    const auto rowResult = smoothGrid(emptyRows, identity, identity);
-    const auto columnResult = smoothGrid(emptyColumns, identity, identity);
-    if (!rowResult || rowResult == emptyRows || rowResult->size() != 0
-        || !columnResult || columnResult == emptyColumns || columnResult->size() != 0)
-        return 5;
 }
 
-static_assert(ValueObject<EmptyAxis>);
 static_assert(StationaryObject<TestGrid<LinearMapping<0.0, 1.0, 1>, LinearMapping<0.0, 1.0, 2>>>);

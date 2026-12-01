@@ -70,7 +70,7 @@ template<Grid2DLike Grid>
 } // namespace GridSmoothingDetail
 
 // 权重依次对应前一项、当前项、后一项。每轴独立归一化，网格边缘延拓端点。
-// 空指针或 Vec3 除法未返回结果时返回空指针。零格点返回新网格。
+// 空指针或 Vec3 除法未返回结果时返回空指针。
 template<Grid2DLike Grid>
     requires std::default_initializable<Grid>
 [[nodiscard]] std::shared_ptr<const Grid> smoothGrid(

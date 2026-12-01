@@ -30,6 +30,8 @@ namespace MappingDetail
 template<int Count>
 class Mapping
 {
+    static_assert(Count > 0, "点数须为正");
+
 public:
     static constexpr int count = Count;
 
@@ -54,10 +56,9 @@ public:
 // 点数由 Mapping 提供。派生类型提供轴种类 uniform、覆盖终点 stop 和整数坐标 at；非均匀映射还提供 edges。
 template<class T>
 concept MappingLike = std::derived_from<T, Mapping<T::count>> && std::default_initializable<T>
-    && requires(const T &axis, std::size_t index) {
+    && requires {
         { T::uniform } -> std::convertible_to<bool>;
         { T::stop } -> std::convertible_to<double>;
-        { axis.at(index) } -> std::same_as<double>;
     } && (T::uniform || requires { T::edges; });
 
 // 线性映射：起点、步长、点数是静态模板值。步长是权威值——用覆盖终点反推步长要做除法，
@@ -65,7 +66,6 @@ concept MappingLike = std::derived_from<T, Mapping<T::count>> && std::default_in
 template<double Start, double Step, int Count>
 struct LinearMapping : public Mapping<Count>
 {
-    static_assert(Count > 0, "点数须为正");
     static_assert(MappingDetail::finite(Start) && MappingDetail::finite(Step),
                   "轴起点与步长须有限");
     static constexpr bool uniform = true;
@@ -92,7 +92,6 @@ struct NonLinearMappingBase : public Mapping<static_cast<int>(Table().size()) - 
 {
     static constexpr bool uniform = false;
     static constexpr auto edges = Table();
-    static_assert(edges.size() > 1, "表映射至少需要首点坐标和覆盖终点");
     static constexpr double stop = edges.back();
 
     [[nodiscard]] constexpr double at(std::size_t index) const noexcept override { return edges[index]; }

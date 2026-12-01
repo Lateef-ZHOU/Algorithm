@@ -4,12 +4,12 @@
 #include <cmath>
 #include <concepts>
 #include <cstddef>
-#include <functional>
 #include <memory>
 #include <optional>
 #include <span>
-#include <thread>
 #include <vector>
+
+#include <omp.h>
 
 #include "Grid2D.h"
 #include "Math/Matrix.h"
@@ -39,25 +39,29 @@ using Weights = std::array<double, 3>;
 }
 
 template<MappingLike RowAxis, MappingLike ColumnAxis>
-void smoothAlongRows(std::size_t first, std::size_t last, const Grid2D<RowAxis, ColumnAxis> &source,
-                     std::span<double> intermediate, const Weights &weights) noexcept
+void smoothAlongRows(const Grid2D<RowAxis, ColumnAxis> &source, std::span<double> intermediate,
+                     const Weights &weights, int workers) noexcept
 {
-    constexpr auto rows = static_cast<std::size_t>(RowAxis::count);
+    constexpr auto rows = static_cast<std::ptrdiff_t>(RowAxis::count);
     constexpr auto columns = static_cast<std::size_t>(ColumnAxis::count);
-    for (std::size_t row = first; row < last; ++row) {
+#pragma omp parallel for schedule(static) num_threads(workers) if(workers > 1)
+    for (std::ptrdiff_t index = 0; index < rows; ++index) {
+        const auto row = static_cast<std::size_t>(index);
         const auto before = source.row(row == 0 ? 0 : row - 1);
         const auto center = source.row(row);
-        const auto after = source.row(std::min(row + 1, rows - 1));
+        const auto after = source.row(std::min(row + 1, static_cast<std::size_t>(rows - 1)));
         for (std::size_t col = 0; col < columns; ++col)
             intermediate[row * columns + col] = weighted(before[col], center[col], after[col], weights);
     }
 }
 
-inline void smoothAlongColumns(std::size_t first, std::size_t last, std::size_t columns,
-                        std::span<const double> intermediate, std::span<double> output, const Weights &weights) noexcept
+inline void smoothAlongColumns(std::ptrdiff_t rows, std::size_t columns,
+                               std::span<const double> intermediate, std::span<double> output,
+                               const Weights &weights, int workers) noexcept
 {
-    for (std::size_t row = first; row < last; ++row) {
-        const auto offset = row * columns;
+#pragma omp parallel for schedule(static) num_threads(workers) if(workers > 1)
+    for (std::ptrdiff_t row = 0; row < rows; ++row) {
+        const auto offset = static_cast<std::size_t>(row) * columns;
         for (std::size_t col = 0; col < columns; ++col) {
             const auto before = col == 0 ? 0 : col - 1;
             const auto after = std::min(col + 1, columns - 1);
@@ -68,20 +72,6 @@ inline void smoothAlongColumns(std::size_t first, std::size_t last, std::size_t 
     }
 }
 
-// 各线程负责连续的整行。小网格由调用线程完成，返回前汇合本遍的全部线程。
-template<class Work, class... Args>
-void runRowBlocks(std::size_t rows, std::size_t samples, Work work, Args... args)
-{
-    constexpr std::size_t samplesPerWorker = 16 * 1024;
-    const auto concurrency = std::max<std::size_t>(1, std::thread::hardware_concurrency());
-    const auto workers = std::min({rows, concurrency, std::max<std::size_t>(1, samples / samplesPerWorker)});
-    const auto block = rows / workers;
-    std::vector<std::jthread> threads;
-    threads.reserve(workers - 1);
-    for (std::size_t i = 0; i + 1 < workers; ++i)
-        threads.emplace_back(work, i * block, (i + 1) * block, args...);
-    work((workers - 1) * block, rows, args...);
-}
 } // namespace GridSmoothingDetail
 
 // 权重依次对应前一项、当前项、后一项。每轴独立归一化，网格边缘延拓端点。
@@ -95,7 +85,7 @@ template<Grid2DLike Grid>
     using namespace GridSmoothingDetail;
     using RowAxis = typename Grid::RowAxisType;
     using ColumnAxis = typename Grid::ColumnAxisType;
-    constexpr auto rows = static_cast<std::size_t>(RowAxis::count);
+    constexpr auto rows = static_cast<std::ptrdiff_t>(RowAxis::count);
     constexpr auto columns = static_cast<std::size_t>(ColumnAxis::count);
 
     const auto vertical = normalizeWeights(rowWeights);
@@ -105,12 +95,16 @@ template<Grid2DLike Grid>
 
     auto result = std::make_shared<Grid>();
     if constexpr (rows != 0 && columns != 0) {
-        std::vector<double> intermediate(rows * columns);
-        runRowBlocks(rows, intermediate.size(), smoothAlongRows<RowAxis, ColumnAxis>,
-                     std::cref(*source), std::span<double>{intermediate}, std::cref(*vertical));
-        runRowBlocks(rows, intermediate.size(), smoothAlongColumns,
-                     columns, std::span<const double>{intermediate},
-                     std::span<double>{result->begin(), result->size()}, std::cref(*horizontal));
+        std::vector<double> intermediate(static_cast<std::size_t>(rows) * columns);
+        constexpr std::size_t samplesPerWorker = 16 * 1024;
+        const auto maxWorkers = static_cast<std::size_t>(omp_get_max_threads());
+        const auto workers = static_cast<int>(std::min({static_cast<std::size_t>(rows), maxWorkers,
+            std::max<std::size_t>(1, intermediate.size() / samplesPerWorker)}));
+
+        // 每遍的并行循环结束后同步，再读取本遍写入的结果。
+        smoothAlongRows<RowAxis, ColumnAxis>(*source, intermediate, *vertical, workers);
+        smoothAlongColumns(rows, columns, intermediate,
+                           std::span<double>{result->begin(), result->size()}, *horizontal, workers);
     }
     return result;
 }

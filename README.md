@@ -25,7 +25,9 @@
 
 ## 三点可分离平滑
 
-`GridSmoothing.h` 的 `smoothGrid(source, rowWeights, columnWeights)` 接受浮点二维网格的只读共享指针，输出同一网格类型的只读共享指针。距离方向对应行下标，频率方向对应列下标。先沿行下标处理整张网格，等待汇合后再沿列下标处理。大网格由标准库线程按连续整行分组，小网格在调用线程完成。两个 `Vec3` 的分量分别表示前、中、后权重，每组独立归一化。网格外使用最近端点，零权重的格点不参加计算。空输入或含负数、非有限值、全零的权重返回空。
+`GridSmoothing.h` 的 `smoothGrid(source, rowWeights, columnWeights)` 接受浮点二维网格的只读共享指针，输出同一网格类型的只读共享指针。距离方向对应行下标，频率方向对应列下标。先沿行下标处理整张网格，等待汇合后再沿列下标处理。两遍都用 OpenMP 按整行静态分配，大网格的线程数受运行时和网格大小限制，小网格在调用线程完成。两个 `Vec3` 的分量分别表示前、中、后权重，每组独立归一化。网格外使用最近端点，零权重的格点不参加计算。空输入或含负数、非有限值、全零的权重返回空。
+
+包含 `GridSmoothing.h` 的 CMake 目标需查找 OpenMP 的 CXX 组件，并在 `Lidar::Algorithm` 之外链接 `OpenMP::OpenMP_CXX`。
 
 ## 2026-11-26：墙钟元素（用户定）
 
@@ -244,7 +246,7 @@ Vec3 本轮验证：Windows / MSVC Release /W4 /WX 与公开头独立编译通�
 
 - 上游：无其他项目模块。已有同名 CMake 目标时复用；否则 FetchContent 拉取固定完整提交。
 - 本仓库不依赖 LiDAR_DataACQ 源码、应用目录或设备型号；不包含第三方二进制。
-- 仅依赖标准库和 Boost.CircularBuffer ≥ 1.88，不查找或链接 Qt、OpenMP、设备族或图表。时间使用标准 system_clock::time_point。Boost 优先复用宿主目标或安装包，否则按固定散列下载 1.88 归档。
+- 基础目标仅依赖标准库和 Boost.CircularBuffer ≥ 1.88。网格平滑由调用目标接入 OpenMP。时间使用标准 system_clock::time_point。Boost 优先复用宿主目标或安装包，否则按固定散列下载 1.88 归档。
 
 ## 独立构建和验证
 
@@ -256,7 +258,7 @@ cmake --build build --config Release --parallel 2
 ctest --test-dir build -C Release --output-on-failure
 ```
 
-Windows 使用 MSVC，Linux 使用支持 C++20 的编译器。测试逐个独立编译公开头，并拒绝意外加载 Qt Core、FamilyCore、DeviceCore 或 OpenMP。GitHub Actions 的 Windows/Linux 工作流不再安装 Qt。
+Windows 使用 MSVC，Linux 使用支持 C++20 和 OpenMP 的编译器。测试检查基础目标的依赖隔离，公开头编译和平滑测试启用 OpenMP。GitHub Actions 的 Windows/Linux 工作流不再安装 Qt。
 
 ## 接入应用
 

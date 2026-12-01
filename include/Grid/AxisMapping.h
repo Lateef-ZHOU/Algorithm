@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <functional>
 #include <limits>
+#include <tuple>
 #include <type_traits>
 
 #include "ObjectPolicy.h"
@@ -24,6 +25,18 @@ namespace MappingDetail
 [[nodiscard]] constexpr bool finite(double value) noexcept
 { return value >= std::numeric_limits<double>::lowest() && value <= std::numeric_limits<double>::max(); }
 [[nodiscard]] constexpr double abs(const double value) noexcept { return value < 0.0 ? -value : value; }
+
+template<class T>
+inline constexpr bool isCoordinateArray = false;
+
+template<std::size_t N>
+inline constexpr bool isCoordinateArray<std::array<double, N>> = true;
+
+template<auto Table>
+concept CoordinateTableGenerator = requires {
+    requires isCoordinateArray<decltype(Table())>;
+    typename std::integral_constant<std::size_t, Table().size()>;
+};
 
 } // namespace MappingDetail
 
@@ -84,15 +97,17 @@ struct LinearMapping : public Mapping<Count>
 // 非线性表的逐点坐标由模板实参的 constexpr 函数在编译期生成并静态持有。
 // std::array<double, N>（N = 点数 + 1，末项是覆盖终点）；坐标不进类型名，大表也不会撑爆 QML 元类型签名。
 template<auto Table>
-struct NonLinearMappingBase : public Mapping<static_cast<int>(Table().size()) - 1>
+    requires MappingDetail::CoordinateTableGenerator<Table>
+struct NonLinearMappingBase : public Mapping<static_cast<int>(std::tuple_size_v<decltype(Table())>) - 1>
 {
-    static constexpr auto edges = Table();
+    static constexpr decltype(Table()) edges = Table();
 
     [[nodiscard]] constexpr double at(std::size_t index) const noexcept override { return edges[index]; }
 };
 
 // 单调非线性映射在编译期校验表，并提供反查。
 template<auto Edges>
+    requires MappingDetail::CoordinateTableGenerator<Edges>
 struct NonLinearMapping : public NonLinearMappingBase<Edges>
 {
 private:
@@ -133,6 +148,7 @@ public:
 
 // 任意表映射允许坐标折返，供逐点值映射使用。
 template<auto Table>
+    requires MappingDetail::CoordinateTableGenerator<Table>
 struct TableMapping : public NonLinearMappingBase<Table>
 {
 };

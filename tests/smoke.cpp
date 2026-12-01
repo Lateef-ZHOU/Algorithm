@@ -17,6 +17,8 @@ constexpr std::array<double, 3> axisEdges() { return {0.0, 2.0, 8.0}; }
 constexpr std::array<double, 3> descendingEdges() { return {75.0, 15.0, 0.0}; }
 constexpr std::array<double, 3> repeatedEdges() { return {0.0, 15.0, 15.0}; }
 constexpr std::array<double, 3> lookupValues() { return {5.0, 1.0, 3.0}; }
+constexpr std::array<float, 2> floatEdges() { return {0.0f, 1.0f}; }
+inline std::array<double, 2> runtimeEdges() { return {0.0, 1.0}; }
 using LinearAxis = LinearMapping<0.0, 2.0, 2>;
 using NonLinearAxis = NonLinearMapping<axisEdges>;
 using LookupAxis = TableMapping<lookupValues>;
@@ -28,6 +30,9 @@ struct LookupWithIndexAt : NonLinearMappingBase<lookupValues>
 
 static_assert(ValueObject<IndependentAxis>);
 static_assert(ValueObject<LookupWithIndexAt>);
+static_assert(MappingDetail::CoordinateTableGenerator<axisEdges>);
+static_assert(!MappingDetail::CoordinateTableGenerator<floatEdges>);
+static_assert(!MappingDetail::CoordinateTableGenerator<runtimeEdges>);
 static_assert(!MappingLike<IndependentAxis>);
 static_assert(std::derived_from<NonLinearAxis, NonLinearMappingBase<axisEdges>>);
 static_assert(std::derived_from<LookupAxis, NonLinearMappingBase<lookupValues>>);

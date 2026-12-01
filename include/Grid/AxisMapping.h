@@ -53,24 +53,6 @@ template<class Mapping>
     return lower + (upper - lower) * fraction;
 }
 
-// 坐标表反查：域外按首尾距离取端点，域内按单调方向二分并返回分数下标。
-template<std::size_t N>
-[[nodiscard]] constexpr double indexAtEdges(const std::array<double, N> &edges, const double coordinate) noexcept
-{
-    if (!finite(coordinate)) return std::numeric_limits<double>::quiet_NaN();
-    const double first = edges.front(), last = edges.back();
-    const double low = std::min(first, last), high = std::max(first, last);
-    if (coordinate < low || coordinate > high)
-        return MappingDetail::abs(coordinate - first) <= MappingDetail::abs(coordinate - last) ? 0.0 : static_cast<double>(N - 1);
-    const bool ascending = first <= last;
-    const auto it = ascending ? std::lower_bound(edges.begin(), edges.end(), coordinate)
-                              : std::lower_bound(edges.begin(), edges.end(), coordinate, std::greater<double>{});
-    const auto highIndex = static_cast<std::size_t>(it - edges.begin());
-    if (*it == coordinate) return static_cast<double>(highIndex);
-    const auto lowIndex = highIndex - 1;
-    const double lower = edges[lowIndex], upper = edges[highIndex];
-    return lowIndex + (coordinate - lower) / (upper - lower);
-}
 } // namespace MappingDetail
 
 // 映射的公共接口：坐标轴种类 uniform、点数 count、覆盖终点 stop、整数坐标 at、分数下标插值 interpolate；
@@ -134,8 +116,25 @@ struct NonLinearMapping
     [[nodiscard]] static constexpr double at(std::size_t index) noexcept { return edges[index]; }
     [[nodiscard]] static constexpr double interpolate(const double index) noexcept
     { return MappingDetail::interpolate<NonLinearMapping>(index); }
+
+    // 只反查本类型已在编译期验证过的单调坐标表。
     [[nodiscard]] static constexpr double indexAt(const double coordinate) noexcept
-    { return MappingDetail::indexAtEdges(edges, coordinate); }
+    {
+        if (!MappingDetail::finite(coordinate)) return std::numeric_limits<double>::quiet_NaN();
+        const double first = edges.front(), last = edges.back();
+        const double low = std::min(first, last), high = std::max(first, last);
+        if (coordinate < low || coordinate > high)
+            return MappingDetail::abs(coordinate - first) <= MappingDetail::abs(coordinate - last)
+                ? 0.0 : static_cast<double>(edges.size() - 1);
+        const bool ascending = first <= last;
+        const auto it = ascending ? std::lower_bound(edges.begin(), edges.end(), coordinate)
+                                  : std::lower_bound(edges.begin(), edges.end(), coordinate, std::greater<double>{});
+        const auto highIndex = static_cast<std::size_t>(it - edges.begin());
+        if (*it == coordinate) return static_cast<double>(highIndex);
+        const auto lowIndex = highIndex - 1;
+        const double lower = edges[lowIndex], upper = edges[highIndex];
+        return lowIndex + (coordinate - lower) / (upper - lower);
+    }
 };
 
 // 非单调表映射：逐点值任意，供风速等「值映射」使用；轴仍用 NonLinearMapping 保证单调。

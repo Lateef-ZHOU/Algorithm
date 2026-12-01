@@ -24,22 +24,6 @@ namespace MappingDetail
 { return value >= std::numeric_limits<double>::lowest() && value <= std::numeric_limits<double>::max(); }
 [[nodiscard]] constexpr double abs(const double value) noexcept { return value < 0.0 ? -value : value; }
 
-// 逐点有限且单调：要么整条非降，要么整条非增；相等允许。
-template<std::size_t N>
-[[nodiscard]] constexpr bool monotonic(const std::array<double, N> &values) noexcept
-{
-    if (N < 2) return false;
-    bool nonDecreasing = true;
-    bool nonIncreasing = true;
-    for (std::size_t i = 1; i < N; ++i)
-    {
-        if (!finite(values[i - 1]) || !finite(values[i])) return false;
-        nonDecreasing = nonDecreasing && values[i] >= values[i - 1];
-        nonIncreasing = nonIncreasing && values[i] <= values[i - 1];
-    }
-    return nonDecreasing || nonIncreasing;
-}
-
 } // namespace MappingDetail
 
 template<class Derived>
@@ -109,8 +93,19 @@ struct NonLinearMapping : public Mapping<NonLinearMapping<Edges>>
 {
     static constexpr bool uniform = false;
     static constexpr auto edges = Edges();
+
+private:
+    // 坐标有限，且整条非降或非增。允许相邻坐标相等。
+    [[nodiscard]] static constexpr bool monotonic() noexcept
+    {
+        if (!std::ranges::all_of(edges, MappingDetail::finite)) return false;
+        if (edges.front() <= edges.back()) return std::ranges::is_sorted(edges);
+        return std::ranges::is_sorted(edges, std::ranges::greater{});
+    }
+
+public:
     static_assert(edges.size() > 1, "非线性映射至少需要首点坐标和覆盖终点");
-    static_assert(MappingDetail::monotonic(edges), "非线性映射的坐标须有限且单调（递增或递减）");
+    static_assert(edges.size() < 2 || monotonic(), "非线性映射的坐标须有限且单调（非降或非增）");
     static constexpr int count = static_cast<int>(edges.size()) - 1;
     static constexpr double stop = edges.back();
 

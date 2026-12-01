@@ -18,6 +18,8 @@ struct UnbasedMapping
 };
 
 constexpr std::array<double, 3> axisEdges() { return {0.0, 2.0, 8.0}; }
+constexpr std::array<double, 3> descendingEdges() { return {75.0, 15.0, 0.0}; }
+constexpr std::array<double, 3> repeatedEdges() { return {0.0, 15.0, 15.0}; }
 constexpr std::array<double, 3> lookupValues() { return {5.0, 1.0, 3.0}; }
 using LinearAxis = LinearMapping<0.0, 2.0, 2>;
 using NonLinearAxis = NonLinearMapping<axisEdges>;
@@ -26,6 +28,8 @@ using LookupAxis = TableMapping<lookupValues>;
 static_assert(ValueObject<UnbasedMapping>);
 static_assert(!MappingLike<UnbasedMapping>);
 static_assert(MonotonicMappingLike<LinearAxis> && MonotonicMappingLike<NonLinearAxis>);
+static_assert(MonotonicMappingLike<NonLinearMapping<descendingEdges>>);
+static_assert(MonotonicMappingLike<NonLinearMapping<repeatedEdges>>);
 static_assert(MappingLike<LookupAxis> && !MonotonicMappingLike<LookupAxis>);
 static_assert(LinearAxis::interpolate(1.5) == 3.0);
 static_assert(NonLinearAxis::interpolate(1.5) == 5.0);

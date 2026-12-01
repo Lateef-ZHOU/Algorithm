@@ -24,13 +24,18 @@ int main()
     using Range = LinearMapping<0.0, 15.0, count>;
     using Frequency = LinearMapping<80.0, 1.0, count>;
     using Grid = TestGrid<Range, Frequency>;
+    using GridPtr = std::shared_ptr<const Grid>;
+    using Pass = GridPtr (*)(const GridPtr &, const GridSmoothingDetail::Weights &, int);
+    static_assert(std::same_as<decltype(&GridSmoothingDetail::smoothAlongRows<Grid>), Pass>);
+    static_assert(std::same_as<decltype(&GridSmoothingDetail::smoothAlongColumns<Grid>), Pass>);
+
     auto values = std::make_shared<Grid>();
     for (std::size_t i = 0; i < values->size(); ++i)
         (*values)[i] = static_cast<double>((i * 17 + i / count * 13) % 97);
-    const std::shared_ptr<const Grid> source = values;
+    const GridPtr source = values;
 
     const auto smoothed = smoothGrid(source, Vec3{1, 2, 4}, Vec3{3, 1, 2});
-    static_assert(std::same_as<decltype(smoothed), const std::shared_ptr<const Grid>>);
+    static_assert(std::same_as<decltype(smoothed), const GridPtr>);
     if (!smoothed || smoothed == source)
         return 1;
 

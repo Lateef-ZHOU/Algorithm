@@ -6,8 +6,6 @@
 #include <cstddef>
 #include <memory>
 #include <optional>
-#include <span>
-#include <vector>
 
 #include <omp.h>
 
@@ -38,38 +36,51 @@ using Weights = std::array<double, 3>;
          + (weights[2] == 0 ? 0.0 : after * weights[2]);
 }
 
-template<MappingLike RowAxis, MappingLike ColumnAxis>
-void smoothAlongRows(const Grid2D<RowAxis, ColumnAxis> &source, std::span<double> intermediate,
-                     const Weights &weights, int workers) noexcept
+template<Grid2DLike Grid>
+[[nodiscard]] std::shared_ptr<const Grid> smoothAlongRows(
+    const std::shared_ptr<const Grid> &source, const Weights &weights, int workers)
 {
-    constexpr auto rows = static_cast<std::ptrdiff_t>(RowAxis::count);
-    constexpr auto columns = static_cast<std::size_t>(ColumnAxis::count);
+    using BaseGrid = Grid2D<typename Grid::RowAxisType, typename Grid::ColumnAxisType>;
+    constexpr auto rows = static_cast<std::ptrdiff_t>(Grid::RowAxisType::count);
+    constexpr auto columns = static_cast<std::size_t>(Grid::ColumnAxisType::count);
+    auto result = std::make_shared<Grid>();
+    const BaseGrid &input = *source;
+    BaseGrid &output = *result;
+
 #pragma omp parallel for schedule(static) num_threads(workers) if(workers > 1)
     for (std::ptrdiff_t index = 0; index < rows; ++index) {
         const auto row = static_cast<std::size_t>(index);
-        const auto before = source.row(row == 0 ? 0 : row - 1);
-        const auto center = source.row(row);
-        const auto after = source.row(std::min(row + 1, static_cast<std::size_t>(rows - 1)));
+        const auto before = input.row(row == 0 ? 0 : row - 1);
+        const auto center = input.row(row);
+        const auto after = input.row(std::min(row + 1, static_cast<std::size_t>(rows - 1)));
         for (std::size_t col = 0; col < columns; ++col)
-            intermediate[row * columns + col] = weighted(before[col], center[col], after[col], weights);
+            output[row * columns + col] = weighted(before[col], center[col], after[col], weights);
     }
+    return result;
 }
 
-inline void smoothAlongColumns(std::ptrdiff_t rows, std::size_t columns,
-                               std::span<const double> intermediate, std::span<double> output,
-                               const Weights &weights, int workers) noexcept
+template<Grid2DLike Grid>
+[[nodiscard]] std::shared_ptr<const Grid> smoothAlongColumns(
+    const std::shared_ptr<const Grid> &source, const Weights &weights, int workers)
 {
+    using BaseGrid = Grid2D<typename Grid::RowAxisType, typename Grid::ColumnAxisType>;
+    constexpr auto rows = static_cast<std::ptrdiff_t>(Grid::RowAxisType::count);
+    constexpr auto columns = static_cast<std::size_t>(Grid::ColumnAxisType::count);
+    auto result = std::make_shared<Grid>();
+    const BaseGrid &input = *source;
+    BaseGrid &output = *result;
+
 #pragma omp parallel for schedule(static) num_threads(workers) if(workers > 1)
     for (std::ptrdiff_t row = 0; row < rows; ++row) {
         const auto offset = static_cast<std::size_t>(row) * columns;
+        const auto values = input.row(static_cast<std::size_t>(row));
         for (std::size_t col = 0; col < columns; ++col) {
             const auto before = col == 0 ? 0 : col - 1;
             const auto after = std::min(col + 1, columns - 1);
-            output[offset + col] = weighted(
-                intermediate[offset + before], intermediate[offset + col],
-                intermediate[offset + after], weights);
+            output[offset + col] = weighted(values[before], values[col], values[after], weights);
         }
     }
+    return result;
 }
 
 } // namespace GridSmoothingDetail
@@ -83,28 +94,22 @@ template<Grid2DLike Grid>
     const LinAlg::Vec3 &rowWeights, const LinAlg::Vec3 &columnWeights)
 {
     using namespace GridSmoothingDetail;
-    using RowAxis = typename Grid::RowAxisType;
-    using ColumnAxis = typename Grid::ColumnAxisType;
-    constexpr auto rows = static_cast<std::ptrdiff_t>(RowAxis::count);
-    constexpr auto columns = static_cast<std::size_t>(ColumnAxis::count);
+    constexpr auto rows = static_cast<std::size_t>(Grid::RowAxisType::count);
+    constexpr auto columns = static_cast<std::size_t>(Grid::ColumnAxisType::count);
 
     const auto vertical = normalizeWeights(rowWeights);
     const auto horizontal = normalizeWeights(columnWeights);
     if (!source || !vertical || !horizontal)
         return {};
 
-    auto result = std::make_shared<Grid>();
     if constexpr (rows != 0 && columns != 0) {
-        std::vector<double> intermediate(static_cast<std::size_t>(rows) * columns);
         constexpr std::size_t samplesPerWorker = 16 * 1024;
         const auto maxWorkers = static_cast<std::size_t>(omp_get_max_threads());
-        const auto workers = static_cast<int>(std::min({static_cast<std::size_t>(rows), maxWorkers,
-            std::max<std::size_t>(1, intermediate.size() / samplesPerWorker)}));
+        const auto workers = static_cast<int>(std::min({rows, maxWorkers,
+            std::max<std::size_t>(1, rows * columns / samplesPerWorker)}));
 
-        // 每遍的并行循环结束后同步，再读取本遍写入的结果。
-        smoothAlongRows<RowAxis, ColumnAxis>(*source, intermediate, *vertical, workers);
-        smoothAlongColumns(rows, columns, intermediate,
-                           std::span<double>{result->begin(), result->size()}, *horizontal, workers);
+        const auto intermediate = smoothAlongRows(source, *vertical, workers);
+        return smoothAlongColumns(intermediate, *horizontal, workers);
     }
-    return result;
+    return std::make_shared<Grid>();
 }

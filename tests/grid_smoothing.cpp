@@ -66,7 +66,10 @@ int main()
               && std::abs((*identityResult)[1] + 3.0) <= 1e-12))
             return 3;
     }
-    if (smoothGrid(std::shared_ptr<const Line>{}, identity, identity)
+    const std::shared_ptr<const Line> noInput;
+    if (GridSmoothingDetail::smoothAlongRows(noInput, identity)
+        || GridSmoothingDetail::smoothAlongColumns(noInput, identity)
+        || smoothGrid(noInput, identity, identity)
         || smoothGrid(line, Vec3{}, identity)
         || smoothGrid(line, identity, Vec3{1, -1, 1})
         || smoothGrid(line, identity, Vec3{1, 1, std::numeric_limits<double>::infinity()}))

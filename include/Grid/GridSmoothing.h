@@ -15,46 +15,58 @@ template<Grid2DLike Grid>
 [[nodiscard]] std::shared_ptr<const Grid> smoothAlongRows(
     const std::shared_ptr<const Grid> &source, const LinAlg::Vec3 &weights)
 {
+    if (!source)
+        return {};
+
     using BaseGrid = Grid2D<typename Grid::RowAxisType, typename Grid::ColumnAxisType>;
     constexpr auto rows = static_cast<std::ptrdiff_t>(Grid::RowAxisType::count);
     constexpr auto columns = static_cast<std::size_t>(Grid::ColumnAxisType::count);
-    auto result = std::make_shared<Grid>();
-    const BaseGrid &input = *source;
-    BaseGrid &output = *result;
+    if constexpr (rows == 0 || columns == 0) {
+        return source;
+    } else {
+        auto result = std::make_shared<Grid>();
+        const BaseGrid &input = *source;
+        BaseGrid &output = *result;
 
 #pragma omp parallel for schedule(static)
-    for (std::ptrdiff_t index = 0; index < rows; ++index) {
-        const auto row = static_cast<std::size_t>(index);
-        const auto before = input.row(row == 0 ? 0 : row - 1);
-        const auto center = input.row(row);
-        const auto after = input.row(std::min(row + 1, static_cast<std::size_t>(rows - 1)));
-        for (std::size_t col = 0; col < columns; ++col)
-            output[row * columns + col] =
-                before[col] * weights.x() + center[col] * weights.y() + after[col] * weights.z();
+        for (std::ptrdiff_t index = 0; index < rows; ++index) {
+            const auto row = static_cast<std::size_t>(index);
+            const auto before = input.row(row == 0 ? 0 : row - 1);
+            const auto center = input.row(row);
+            const auto after = input.row(std::min(row + 1, static_cast<std::size_t>(rows - 1)));
+            for (std::size_t col = 0; col < columns; ++col)
+                output[row * columns + col] =
+                    before[col] * weights.x() + center[col] * weights.y() + after[col] * weights.z();
+        }
+        return result;
     }
-    return result;
 }
 
 template<Grid2DLike Grid>
 [[nodiscard]] std::shared_ptr<const Grid> smoothAlongColumns(
     const std::shared_ptr<const Grid> &source, const LinAlg::Vec3 &weights)
 {
+    if (!source)
+        return {};
+
     using BaseGrid = Grid2D<typename Grid::RowAxisType, typename Grid::ColumnAxisType>;
     constexpr auto rows = static_cast<std::ptrdiff_t>(Grid::RowAxisType::count);
     constexpr auto columns = static_cast<std::size_t>(Grid::ColumnAxisType::count);
     auto result = std::make_shared<Grid>();
-    const BaseGrid &input = *source;
-    BaseGrid &output = *result;
+    if constexpr (rows != 0 && columns != 0) {
+        const BaseGrid &input = *source;
+        BaseGrid &output = *result;
 
 #pragma omp parallel for schedule(static)
-    for (std::ptrdiff_t row = 0; row < rows; ++row) {
-        const auto offset = static_cast<std::size_t>(row) * columns;
-        const auto values = input.row(static_cast<std::size_t>(row));
-        for (std::size_t col = 0; col < columns; ++col) {
-            const auto before = col == 0 ? 0 : col - 1;
-            const auto after = std::min(col + 1, columns - 1);
-            output[offset + col] =
-                values[before] * weights.x() + values[col] * weights.y() + values[after] * weights.z();
+        for (std::ptrdiff_t row = 0; row < rows; ++row) {
+            const auto offset = static_cast<std::size_t>(row) * columns;
+            const auto values = input.row(static_cast<std::size_t>(row));
+            for (std::size_t col = 0; col < columns; ++col) {
+                const auto before = col == 0 ? 0 : col - 1;
+                const auto after = std::min(col + 1, columns - 1);
+                output[offset + col] =
+                    values[before] * weights.x() + values[col] * weights.y() + values[after] * weights.z();
+            }
         }
     }
     return result;
@@ -71,12 +83,6 @@ template<Grid2DLike Grid>
     const LinAlg::Vec3 &rowWeights, const LinAlg::Vec3 &columnWeights)
 {
     using namespace GridSmoothingDetail;
-    constexpr auto rows = static_cast<std::size_t>(Grid::RowAxisType::count);
-    constexpr auto columns = static_cast<std::size_t>(Grid::ColumnAxisType::count);
-
-    if (!source)
-        return {};
-
     std::array axisWeights{rowWeights, columnWeights};
     for (auto &weights : axisWeights) {
         const double a = weights.x(), b = weights.y(), c = weights.z();
@@ -91,10 +97,7 @@ template<Grid2DLike Grid>
         weights = *(scaled / (scaled.x() + scaled.y() + scaled.z()));
     }
 
-    if constexpr (rows != 0 && columns != 0) {
-        const auto &[vertical, horizontal] = axisWeights;
-        const auto intermediate = smoothAlongRows(source, vertical);
-        return smoothAlongColumns(intermediate, horizontal);
-    }
-    return std::make_shared<Grid>();
+    const auto &[vertical, horizontal] = axisWeights;
+    const auto intermediate = smoothAlongRows(source, vertical);
+    return smoothAlongColumns(intermediate, horizontal);
 }

@@ -36,6 +36,7 @@ public:
     static constexpr int count = Count;
 
     virtual constexpr ~Mapping() = default;
+    // 下标 count 对应覆盖终点。
     [[nodiscard]] virtual constexpr double at(std::size_t index) const noexcept = 0;
 
     // 分数下标在相邻点间线性插值；越界取端点，非有限输入返回 NaN。
@@ -62,8 +63,7 @@ struct LinearMapping : public Mapping<Count>
                   "轴起点与步长须有限");
     static constexpr double start = Start;
     static constexpr double step = Step;
-    static constexpr double stop = Start + Step * static_cast<double>(Count);
-    static_assert(MappingDetail::finite(stop), "轴的覆盖终点须有限");
+    static_assert(MappingDetail::finite(Start + Step * static_cast<double>(Count)), "轴的覆盖终点须有限");
 
     [[nodiscard]] constexpr double at(std::size_t index) const noexcept override
     { return Start + Step * static_cast<double>(index); }
@@ -87,7 +87,6 @@ template<auto Table>
 struct NonLinearMappingBase : public Mapping<static_cast<int>(Table().size()) - 1>
 {
     static constexpr auto edges = Table();
-    static constexpr double stop = edges.back();
 
     [[nodiscard]] constexpr double at(std::size_t index) const noexcept override { return edges[index]; }
 };
@@ -157,7 +156,6 @@ inline constexpr bool isMonotonicTable<NonLinearMapping<Edges>> = true;
 template<class T>
 concept MappingLike = std::derived_from<T, Mapping<T::count>> && std::default_initializable<T>
     && requires(const T *axis) {
-        { T::stop } -> std::convertible_to<double>;
         MappingDetail::isLinear(axis);
     };
 

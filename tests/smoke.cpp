@@ -10,7 +10,6 @@ namespace
 {
 struct IndependentAxis : Mapping<2>
 {
-    static constexpr double stop = 4.0;
     [[nodiscard]] constexpr double at(std::size_t i) const noexcept override { return 2.0 * static_cast<double>(i); }
 };
 

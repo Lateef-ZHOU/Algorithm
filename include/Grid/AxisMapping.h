@@ -100,7 +100,7 @@ template<auto Table>
     requires MappingDetail::CoordinateTableGenerator<Table>
 struct NonLinearMappingBase : public Mapping<static_cast<int>(std::tuple_size_v<decltype(Table())>) - 1>
 {
-    static constexpr decltype(Table()) edges = Table();
+    static constexpr std::array<double, std::tuple_size_v<decltype(Table())>> edges = Table();
 
     [[nodiscard]] constexpr double at(std::size_t index) const noexcept override { return edges[index]; }
 };

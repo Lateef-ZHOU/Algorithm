@@ -108,12 +108,8 @@ private:
         (finiteEdges && Base::edges.front() > Base::edges.back()), std::greater<>, std::less<>>{};
 
     // 坐标有限，且整条非降或非增。允许相邻坐标相等。
-    [[nodiscard]] static constexpr bool monotonic() noexcept
-    {
-        return finiteEdges && std::ranges::is_sorted(Base::edges, compare);
-    }
-
-    static_assert(monotonic(), "非线性映射的坐标须有限且单调（非降或非增）");
+    static_assert(finiteEdges && std::ranges::is_sorted(Base::edges, compare),
+                  "非线性映射的坐标须有限且单调（非降或非增）");
 
 public:
     // 只反查本类型已在编译期验证过的单调坐标表。

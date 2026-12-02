@@ -103,12 +103,12 @@ struct MonotonicTableMapping : public TableMapping<Generator>,
 {
 private:
     using Base = TableMapping<Generator>;
-    static constexpr bool finiteEdges = std::ranges::all_of(Base::edges, MappingDetail::finite);
     static constexpr auto compare = std::conditional_t<
-        (finiteEdges && Base::edges.front() > Base::edges.back()), std::greater<>, std::less<>>{};
+        (Base::edges.front() > Base::edges.back()), std::greater<>, std::less<>>{};
 
     // 坐标有限，且整条非降或非增。允许相邻坐标相等。
-    static_assert(finiteEdges && std::ranges::is_sorted(Base::edges, compare),
+    static_assert(std::ranges::all_of(Base::edges, MappingDetail::finite)
+                      && std::ranges::is_sorted(Base::edges, compare),
                   "单调表映射的坐标须有限且单调（非降或非增）");
 
 public:

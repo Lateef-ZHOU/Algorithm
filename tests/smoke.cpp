@@ -4,6 +4,7 @@
 #include <type_traits>
 #include "AxisMapping.h"
 #include "Matrix.h"
+#include "ObjectPolicy.h"
 #include "SO3.h"
 
 namespace
@@ -13,33 +14,49 @@ struct IndependentAxis : Mapping<2>
     [[nodiscard]] constexpr double at(std::size_t i) const noexcept override { return 2.0 * static_cast<double>(i); }
 };
 
-constexpr std::array<double, 3> axisEdges() { return {0.0, 2.0, 8.0}; }
-constexpr std::array<double, 3> descendingEdges() { return {75.0, 15.0, 0.0}; }
-constexpr std::array<double, 3> repeatedEdges() { return {0.0, 15.0, 15.0}; }
-constexpr std::array<double, 3> lookupValues() { return {5.0, 1.0, 3.0}; }
-constexpr std::array<float, 2> floatEdges() { return {0.0f, 1.0f}; }
-inline std::array<double, 2> runtimeEdges() { return {0.0, 1.0}; }
-using LinearAxis = LinearMapping<0.0, 2.0, 2>;
-using NonLinearAxis = NonLinearMapping<axisEdges>;
-using LookupAxis = TableMapping<lookupValues>;
+struct AxisEdges final : TableGenerator<3>
+{
+    [[nodiscard]] constexpr std::array<double, size> operator()() const noexcept override { return {0.0, 2.0, 8.0}; }
+};
 
-struct LookupWithIndexAt : NonLinearMappingBase<lookupValues>
+struct DescendingEdges final : TableGenerator<3>
+{
+    [[nodiscard]] constexpr std::array<double, size> operator()() const noexcept override { return {75.0, 15.0, 0.0}; }
+};
+
+struct RepeatedEdges final : TableGenerator<3>
+{
+    [[nodiscard]] constexpr std::array<double, size> operator()() const noexcept override { return {0.0, 15.0, 15.0}; }
+};
+
+struct LookupValues final : TableGenerator<3>
+{
+    [[nodiscard]] constexpr std::array<double, size> operator()() const noexcept override { return {5.0, 1.0, 3.0}; }
+};
+
+using LinearAxis = LinearMapping<0.0, 2.0, 2>;
+using NonLinearAxis = NonLinearMapping<AxisEdges>;
+using LookupAxis = TableMapping<LookupValues>;
+
+struct LookupWithIndexAt : NonLinearMappingBase<LookupValues>
 {
     static constexpr double indexAt(double) noexcept { return 0.0; }
 };
 
 static_assert(ValueObject<IndependentAxis>);
 static_assert(ValueObject<LookupWithIndexAt>);
-static_assert(MappingDetail::CoordinateTableGenerator<axisEdges>);
-static_assert(!MappingDetail::CoordinateTableGenerator<floatEdges>);
-static_assert(!MappingDetail::CoordinateTableGenerator<runtimeEdges>);
+static_assert(ValueObject<AxisEdges> && ValueObject<DescendingEdges>
+    && ValueObject<RepeatedEdges> && ValueObject<LookupValues>);
+static_assert(TableGeneratorLike<AxisEdges>);
+static_assert(!TableGeneratorLike<TableGenerator<3>>);
+static_assert(!TableGeneratorLike<std::array<double, 3>>);
 static_assert(!MappingLike<IndependentAxis>);
-static_assert(std::derived_from<NonLinearAxis, NonLinearMappingBase<axisEdges>>);
-static_assert(std::derived_from<LookupAxis, NonLinearMappingBase<lookupValues>>);
+static_assert(std::derived_from<NonLinearAxis, NonLinearMappingBase<AxisEdges>>);
+static_assert(std::derived_from<LookupAxis, NonLinearMappingBase<LookupValues>>);
 static_assert(LinearMappingLike<LinearAxis> && !LinearMappingLike<NonLinearAxis> && !LinearMappingLike<LookupAxis>);
 static_assert(MonotonicMappingLike<LinearAxis> && MonotonicMappingLike<NonLinearAxis>);
-static_assert(MonotonicMappingLike<NonLinearMapping<descendingEdges>>);
-static_assert(MonotonicMappingLike<NonLinearMapping<repeatedEdges>>);
+static_assert(MonotonicMappingLike<NonLinearMapping<DescendingEdges>>);
+static_assert(MonotonicMappingLike<NonLinearMapping<RepeatedEdges>>);
 static_assert(MappingLike<LookupAxis> && !MonotonicMappingLike<LookupAxis>);
 static_assert(MappingLike<LookupWithIndexAt> && !MonotonicMappingLike<LookupWithIndexAt>);
 static_assert(static_cast<const Mapping<2> &>(LinearAxis{}).interpolate(1.5) == 3.0);

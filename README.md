@@ -19,7 +19,9 @@
 
 `MappingLike` 接受可默认构造的线性轴和表轴，并要求它们公开继承对应点数的 `Mapping<Count>`。基类要求点数为正，提供静态 `count` 供网格定长和插值使用。具体轴实现基类的纯虚函数 `at()`，供插值取得整数坐标。覆盖终点通过 `at(count)` 读取。`LinearMappingLike` 通过继承关系识别线性轴，也接受它的派生类型。
 
-`LinearMapping` 直接传点数给基类，用起点和步长表达线性轴。线性反查按步长换算并钳位到轴的覆盖区间，零步长返回下标 0。非线性表轴接收可在编译期调用的生成函数，按值返回 `std::array<double, N>`。点数从返回类型推导为 `N - 1`，末项为覆盖终点。`NonLinearMappingBase` 共用坐标表和整数查值。`NonLinearMapping` 校验坐标有限且非降或非增，并提供反查。`TableMapping` 允许任意逐点值，提供正向查值和插值。`MonotonicMappingLike` 接受带 `indexAt()` 的线性轴和已校验的单调非线性轴。
+`LinearMapping` 直接传点数给基类，用起点和步长表达线性轴。线性反查按步长换算并钳位到轴的覆盖区间，零步长返回下标 0。
+
+表轴接收实现 `TableGenerator<N>` 的生成器类型。纯虚 `operator()` 规定返回 `std::array<double, N>`，`TableGeneratorLike` 检查公开继承与默认构造。映射在编译期调用并静态持有表，点数为 `N - 1`，末项为覆盖终点。`NonLinearMapping` 校验坐标有限且非降或非增，并提供反查。`TableMapping` 允许任意逐点值，提供正向查值和插值。`MonotonicMappingLike` 接受带 `indexAt()` 的线性轴和已校验的单调非线性轴。
 
 `Array1D.h` 提供同样由静态轴确定大小的一维数组。`shareValues()` 返回底层定长数组的只读共享指针，与原帧共用控制块。
 

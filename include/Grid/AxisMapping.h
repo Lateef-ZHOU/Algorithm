@@ -1,6 +1,7 @@
 #pragma once
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <concepts>
 #include <cstddef>
 #include <functional>
@@ -48,9 +49,7 @@ public:
         if (index >= static_cast<double>(count)) return at(count);
         const auto low = static_cast<std::size_t>(index);
         const double fraction = index - static_cast<double>(low);
-        const double lower = at(low);
-        const double upper = at(low + 1);
-        return lower + (upper - lower) * fraction;
+        return std::lerp(at(low), at(low + 1), fraction);
     }
 };
 

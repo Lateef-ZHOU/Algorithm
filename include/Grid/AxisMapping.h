@@ -103,14 +103,14 @@ struct NonLinearMapping : public NonLinearMappingBase<Generator>
 {
 private:
     using Base = NonLinearMappingBase<Generator>;
+    static constexpr bool finiteEdges = std::ranges::all_of(Base::edges, MappingDetail::finite);
+    static constexpr auto compare = std::conditional_t<
+        (finiteEdges && Base::edges.front() > Base::edges.back()), std::greater<>, std::less<>>{};
 
     // 坐标有限，且整条非降或非增。允许相邻坐标相等。
     [[nodiscard]] static constexpr bool monotonic() noexcept
     {
-        const auto &edges = Base::edges;
-        if (!std::ranges::all_of(edges, MappingDetail::finite)) return false;
-        if (edges.front() <= edges.back()) return std::ranges::is_sorted(edges);
-        return std::ranges::is_sorted(edges, std::ranges::greater{});
+        return finiteEdges && std::ranges::is_sorted(Base::edges, compare);
     }
 
     static_assert(monotonic(), "非线性映射的坐标须有限且单调（非降或非增）");
@@ -124,8 +124,6 @@ public:
         if constexpr (edges.front() == edges.back()) {
             return 0.0;
         } else {
-            constexpr auto compare = std::conditional_t<
-                (edges.front() < edges.back()), std::less<>, std::greater<>>{};
             if (compare(coordinate, edges.front())) return 0.0;
             if (compare(edges.back(), coordinate)) return static_cast<double>(Base::count);
 

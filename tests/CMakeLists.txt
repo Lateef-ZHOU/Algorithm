@@ -4,6 +4,38 @@ foreach(dependency Qt6::Core Lidar::FamilyCore Lidar::DeviceCore OpenMP::OpenMP_
         message(FATAL_ERROR "Algorithm unexpectedly loaded ${dependency}")
     endif()
 endforeach()
+
+if(MSVC)
+    set(test_compile_options /W4 /WX /utf-8)
+else()
+    set(test_compile_options -Wall -Wextra -Wpedantic -Werror)
+endif()
+
+# 同一份夹具先编译通过，再分别实例化两种应拒绝的单调表。
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+    "${PROJECT_SOURCE_DIR}/include/Grid/AxisMapping.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/mapping_validation.cpp")
+block()
+    set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
+    string(JOIN " " probe_options ${test_compile_options})
+    string(APPEND CMAKE_CXX_FLAGS " ${probe_options}")
+    foreach(table IN ITEMS VALID FOLDBACK NONFINITE)
+        try_compile(table_accepted
+            SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/mapping_validation.cpp"
+            CMAKE_FLAGS "-DINCLUDE_DIRECTORIES:STRING=${PROJECT_SOURCE_DIR}/include"
+            COMPILE_DEFINITIONS "-DPROBE_${table}"
+            CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON
+            NO_CACHE OUTPUT_VARIABLE validation_output)
+        if(table STREQUAL "VALID")
+            if(NOT table_accepted)
+                message(FATAL_ERROR "Mapping validation fixture did not compile:\n${validation_output}")
+            endif()
+        elseif(table_accepted)
+            message(FATAL_ERROR "NonLinearMapping accepted the ${table} table")
+        endif()
+    endforeach()
+endblock()
+
 find_package(OpenMP REQUIRED COMPONENTS CXX)
 foreach(test object_policy gauss_fit wall_clock_history grid_smoothing)
     add_executable(${test} ${test}.cpp)
@@ -27,9 +59,5 @@ endforeach()
 add_library(public_headers OBJECT ${units})
 target_link_libraries(public_headers PRIVATE Lidar::Algorithm OpenMP::OpenMP_CXX)
 foreach(target object_policy gauss_fit wall_clock_history grid_smoothing module_smoke public_headers)
-    if(MSVC)
-        target_compile_options(${target} PRIVATE /W4 /WX /utf-8)
-    else()
-        target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic -Werror)
-    endif()
+    target_compile_options(${target} PRIVATE ${test_compile_options})
 endforeach()

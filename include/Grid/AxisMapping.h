@@ -51,10 +51,17 @@ public:
     }
 };
 
+template<std::size_t Count>
+class MonotonicMapping : public Mapping<Count>
+{
+public:
+    [[nodiscard]] virtual constexpr double indexAt(double coordinate) const noexcept = 0;
+};
+
 // 线性映射：起点、步长、点数是静态模板值。步长是权威值——用覆盖终点反推步长要做除法，
 // 既有舍入也说不清末点边界归谁；覆盖终点由乘加导出，是末点的右边界（不含在点内）。
 template<double Start, double Step, std::size_t Count>
-struct LinearMapping : public Mapping<Count>
+struct LinearMapping : public MonotonicMapping<Count>
 {
     static_assert(MappingDetail::finite(Start) && MappingDetail::finite(Step),
                   "轴起点与步长须有限");
@@ -64,7 +71,7 @@ struct LinearMapping : public Mapping<Count>
 
     [[nodiscard]] constexpr double at(std::size_t index) const noexcept override
     { return Start + Step * static_cast<double>(index); }
-    [[nodiscard]] static constexpr double indexAt(const double coordinate) noexcept
+    [[nodiscard]] constexpr double indexAt(const double coordinate) const noexcept override
     {
         if constexpr (Step == 0.0) {
             return 0.0;
@@ -87,22 +94,30 @@ template<class G>
 concept TableGeneratorLike = std::derived_from<G, TableGenerator<G::size>>
     && (G::size >= 2) && std::default_initializable<G>;
 
-// 坐标表至少两项，末项是覆盖终点。QML 元类型签名只包含生成器类型，坐标由映射静态持有。
+namespace MappingDetail
+{
+// 同一生成器的坐标表由普通表和单调表共用。末项是覆盖终点。
 template<TableGeneratorLike Generator>
-struct NonLinearMappingBase : public Mapping<Generator::size - 1>
+struct TableEdges
 {
     static constexpr std::array<double, Generator::size> edges =
         static_cast<const TableGenerator<Generator::size> &>(Generator{})();
+};
+}
 
+template<TableGeneratorLike Generator, template<std::size_t> class AxisBase = Mapping>
+struct NonLinearMappingBase : public AxisBase<Generator::size - 1>, private MappingDetail::TableEdges<Generator>
+{
+    using MappingDetail::TableEdges<Generator>::edges;
     [[nodiscard]] constexpr double at(std::size_t index) const noexcept override { return edges[index]; }
 };
 
 // 单调非线性映射在编译期校验表，并提供反查。
 template<TableGeneratorLike Generator>
-struct NonLinearMapping : public NonLinearMappingBase<Generator>
+struct NonLinearMapping : public NonLinearMappingBase<Generator, MonotonicMapping>
 {
 private:
-    using Base = NonLinearMappingBase<Generator>;
+    using Base = NonLinearMappingBase<Generator, MonotonicMapping>;
     static constexpr bool finiteEdges = std::ranges::all_of(Base::edges, MappingDetail::finite);
     static constexpr auto compare = std::conditional_t<
         (finiteEdges && Base::edges.front() > Base::edges.back()), std::greater<>, std::less<>>{};
@@ -113,7 +128,7 @@ private:
 
 public:
     // 只反查本类型已在编译期验证过的单调坐标表。
-    [[nodiscard]] static constexpr double indexAt(const double coordinate) noexcept
+    [[nodiscard]] constexpr double indexAt(const double coordinate) const noexcept override
     {
         if (!MappingDetail::finite(coordinate)) return std::numeric_limits<double>::quiet_NaN();
         constexpr auto &edges = Base::edges;
@@ -144,14 +159,8 @@ namespace MappingDetail
 template<double Start, double Step, std::size_t Count>
 constexpr std::true_type isLinear(const LinearMapping<Start, Step, Count> *) noexcept { return {}; }
 
-template<TableGeneratorLike Generator>
-constexpr std::false_type isLinear(const NonLinearMappingBase<Generator> *) noexcept { return {}; }
-
-template<class T>
-inline constexpr bool isMonotonicTable = false;
-
-template<TableGeneratorLike Generator>
-inline constexpr bool isMonotonicTable<NonLinearMapping<Generator>> = true;
+template<TableGeneratorLike Generator, template<std::size_t> class AxisBase>
+constexpr std::false_type isLinear(const NonLinearMappingBase<Generator, AxisBase> *) noexcept { return {}; }
 }
 
 template<class T>
@@ -166,14 +175,11 @@ concept LinearMappingLike = MappingLike<T> && requires(const T *axis) {
     { MappingDetail::isLinear(axis) } -> std::same_as<std::true_type>;
 };
 
-// 有反查接口的线性轴，以及已通过表校验的非线性轴。
 template<class T>
-concept MonotonicMappingLike = MappingLike<T> && (LinearMappingLike<T> || MappingDetail::isMonotonicTable<T>)
-    && requires(double coordinate) {
-        { T::indexAt(coordinate) } -> std::same_as<double>;
-    };
+concept MonotonicMappingLike = MappingLike<T> && std::derived_from<T, MonotonicMapping<T::count>>;
 
 static_assert(std::is_abstract_v<Mapping<1>> && std::has_virtual_destructor_v<Mapping<1>>);
+static_assert(std::is_abstract_v<MonotonicMapping<1>> && std::has_virtual_destructor_v<MonotonicMapping<1>>);
 static_assert(std::is_abstract_v<TableGenerator<2>> && std::has_virtual_destructor_v<TableGenerator<2>>);
 static_assert(ValueObject<LinearMapping<0.0, 1.0, 1>>);
 
@@ -183,5 +189,7 @@ struct PolicyEdges final : TableGenerator<2>
 {
     [[nodiscard]] constexpr std::array<double, size> operator()() const noexcept override { return {0.0, 1.0}; }
 };
-static_assert(ValueObject<PolicyEdges> && ValueObject<NonLinearMappingBase<PolicyEdges>>);
+static_assert(ValueObject<PolicyEdges> && ValueObject<TableEdges<PolicyEdges>>
+    && ValueObject<NonLinearMappingBase<PolicyEdges>>
+    && ValueObject<NonLinearMapping<PolicyEdges>> && ValueObject<TableMapping<PolicyEdges>>);
 }

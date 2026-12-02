@@ -89,27 +89,22 @@ struct TableGenerator
 
     virtual constexpr ~TableGenerator() = default;
     [[nodiscard]] virtual constexpr std::array<double, N> operator()() const = 0;
+
+    // 每种具体生成器共用一份坐标表，末项是覆盖终点。
+    template<std::derived_from<TableGenerator> Concrete>
+        requires std::default_initializable<Concrete>
+    static constexpr auto coordinates =
+        static_cast<const TableGenerator &>(Concrete{})();
 };
 
 template<class G>
 concept TableGeneratorLike = std::derived_from<G, TableGenerator<G::size>>
     && std::default_initializable<G>;
 
-namespace MappingDetail
-{
-// 同一生成器的坐标表由普通表和单调表共用。末项是覆盖终点。
-template<TableGeneratorLike Generator>
-struct TableEdges
-{
-    static constexpr std::array<double, Generator::size> edges =
-        static_cast<const TableGenerator<Generator::size> &>(Generator{})();
-};
-}
-
 template<TableGeneratorLike Generator, template<std::size_t> class AxisBase = Mapping>
-struct NonLinearMappingBase : public AxisBase<Generator::size - 1>, private MappingDetail::TableEdges<Generator>
+struct NonLinearMappingBase : public AxisBase<Generator::size - 1>
 {
-    using MappingDetail::TableEdges<Generator>::edges;
+    static constexpr const auto &edges = TableGenerator<Generator::size>::template coordinates<Generator>;
     [[nodiscard]] constexpr double at(std::size_t index) const noexcept override { return edges[index]; }
 };
 
@@ -190,7 +185,7 @@ struct PolicyEdges final : TableGenerator<2>
 {
     [[nodiscard]] constexpr std::array<double, size> operator()() const noexcept override { return {0.0, 1.0}; }
 };
-static_assert(ValueObject<PolicyEdges> && ValueObject<TableEdges<PolicyEdges>>
+static_assert(ValueObject<PolicyEdges>
     && ValueObject<NonLinearMappingBase<PolicyEdges>>
     && ValueObject<NonLinearMapping<PolicyEdges>> && ValueObject<TableMapping<PolicyEdges>>);
 }

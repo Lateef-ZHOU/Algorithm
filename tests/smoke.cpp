@@ -76,7 +76,7 @@ using DescendingAxis = MonotonicTableMapping<DescendingEdges>;
 using RepeatedTailAxis = MonotonicTableMapping<RepeatedEdges>;
 using DescendingRepeatedTailAxis = MonotonicTableMapping<DescendingRepeatedEdges>;
 using FlatAxis = MonotonicTableMapping<FlatEdges<1>>;
-using LookupAxis = ArbitraryTableMapping<LookupValues>;
+using LookupAxis = TableMapping<LookupValues>;
 
 struct LookupWithIndexAt : TableMapping<LookupValues>
 {
@@ -95,18 +95,16 @@ static_assert(!TableGeneratorLike<std::array<double, 3>>);
 static_assert(!hasMapping<0> && hasMapping<1>);
 static_assert(!TableGeneratorLike<FlatEdges<0>>);
 static_assert(TableGeneratorLike<FlatEdges<1>> && TableGeneratorLike<FlatEdges<2>>);
-static_assert(FlatAxis::count == 1 && ArbitraryTableMapping<FlatEdges<1>>::count == 1);
+static_assert(FlatAxis::count == 1 && TableMapping<FlatEdges<1>>::count == 1);
 static_assert(!MappingLike<IndependentAxis>);
 static_assert(std::same_as<decltype(LinearAxis::count), const std::size_t>);
 static_assert(MappingLike<TableMapping<AxisEdges>>);
-static_assert(std::derived_from<MonotonicTableAxis, TableMapping<AxisEdges>>
-    && std::derived_from<ArbitraryTableMapping<AxisEdges>, TableMapping<AxisEdges>>);
+static_assert(std::derived_from<MonotonicTableAxis, TableMapping<AxisEdges>>);
 static_assert(std::derived_from<MonotonicTableAxis, Mapping<3>>);
 static_assert(!std::is_base_of_v<Mapping<3>, MonotonicMapping<3>>);
-static_assert(std::derived_from<LookupAxis, TableMapping<LookupValues>>);
 static_assert(std::same_as<decltype(TableMapping<AxisEdges>::edges),
     const std::array<double, AxisEdges::size>>);
-static_assert(std::equal_to<>{}(&MonotonicTableAxis::edges, &ArbitraryTableMapping<AxisEdges>::edges));
+static_assert(std::equal_to<>{}(&MonotonicTableAxis::edges, &TableMapping<AxisEdges>::edges));
 static_assert(LinearMappingLike<LinearAxis> && !LinearMappingLike<MonotonicTableAxis> && !LinearMappingLike<LookupAxis>);
 static_assert(MonotonicMappingLike<LinearAxis> && MonotonicMappingLike<MonotonicTableAxis>);
 static_assert(MonotonicMappingLike<DescendingAxis>);

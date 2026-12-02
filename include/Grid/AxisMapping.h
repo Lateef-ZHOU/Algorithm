@@ -130,12 +130,6 @@ public:
     }
 };
 
-// 任意表映射允许坐标折返，供逐点值映射使用。
-template<TableGeneratorLike Generator>
-struct ArbitraryTableMapping : public TableMapping<Generator>
-{
-};
-
 namespace MappingDetail
 {
 // 通过基类指针的模板推导识别轴的表示方式。
@@ -174,5 +168,5 @@ struct PolicyEdges final
 };
 static_assert(ValueObject<PolicyEdges>
     && ValueObject<TableMapping<PolicyEdges>>
-    && ValueObject<MonotonicTableMapping<PolicyEdges>> && ValueObject<ArbitraryTableMapping<PolicyEdges>>);
+    && ValueObject<MonotonicTableMapping<PolicyEdges>>);
 }

@@ -81,7 +81,9 @@ struct LinearMapping : public MonotonicMapping<Count>
     }
 };
 
+// 表至少包含一个数据点的坐标和覆盖终点。
 template<std::size_t N>
+    requires (N >= 2)
 struct TableGenerator
 {
     static constexpr std::size_t size = N;
@@ -92,7 +94,7 @@ struct TableGenerator
 
 template<class G>
 concept TableGeneratorLike = std::derived_from<G, TableGenerator<G::size>>
-    && (G::size >= 2) && std::default_initializable<G>;
+    && std::default_initializable<G>;
 
 namespace MappingDetail
 {

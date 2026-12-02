@@ -37,23 +37,20 @@ struct LookupValues final : TableGenerator<3>
     [[nodiscard]] constexpr std::array<double, size> operator()() const noexcept override { return {5.0, 1.0, 3.0}; }
 };
 
-template<std::size_t N>
-struct ShortTable final : TableGenerator<N>
+struct FlatEdges final : TableGenerator<2>
 {
-    [[nodiscard]] constexpr std::array<double, N> operator()() const noexcept override { return {}; }
+    [[nodiscard]] constexpr std::array<double, size> operator()() const noexcept override { return {}; }
 };
 
-template<class G>
-constexpr bool rejectsTableAxes = !requires { typename NonLinearMappingBase<G>; }
-    && !requires { typename NonLinearMapping<G>; }
-    && !requires { typename TableMapping<G>; };
+template<std::size_t N>
+constexpr bool hasTableGenerator = requires { typename TableGenerator<N>; };
 
 using LinearAxis = LinearMapping<0.0, 2.0, 2>;
 using WideLinearAxis = LinearMapping<0.0, 1.0, std::numeric_limits<std::size_t>::max()>;
 using NonLinearAxis = NonLinearMapping<AxisEdges>;
 using DescendingAxis = NonLinearMapping<DescendingEdges>;
 using RepeatedTailAxis = NonLinearMapping<RepeatedEdges>;
-using FlatAxis = NonLinearMapping<ShortTable<2>>;
+using FlatAxis = NonLinearMapping<FlatEdges>;
 using LookupAxis = TableMapping<LookupValues>;
 
 struct LookupWithIndexAt : NonLinearMappingBase<LookupValues>
@@ -64,12 +61,12 @@ struct LookupWithIndexAt : NonLinearMappingBase<LookupValues>
 static_assert(ValueObject<IndependentAxis>);
 static_assert(ValueObject<LookupWithIndexAt>);
 static_assert(ValueObject<AxisEdges> && ValueObject<DescendingEdges>
-    && ValueObject<RepeatedEdges> && ValueObject<LookupValues> && ValueObject<ShortTable<2>>);
+    && ValueObject<RepeatedEdges> && ValueObject<LookupValues> && ValueObject<FlatEdges>);
 static_assert(TableGeneratorLike<AxisEdges>);
 static_assert(!TableGeneratorLike<TableGenerator<3>>);
 static_assert(!TableGeneratorLike<std::array<double, 3>>);
-static_assert(rejectsTableAxes<ShortTable<0>> && rejectsTableAxes<ShortTable<1>>);
-static_assert(FlatAxis::count == 1 && TableMapping<ShortTable<2>>::count == 1);
+static_assert(!hasTableGenerator<0> && !hasTableGenerator<1> && hasTableGenerator<2>);
+static_assert(FlatAxis::count == 1 && TableMapping<FlatEdges>::count == 1);
 static_assert(!MappingLike<IndependentAxis>);
 static_assert(std::same_as<decltype(LinearAxis::count), const std::size_t>);
 static_assert(std::is_abstract_v<NonLinearMappingBase<AxisEdges, MonotonicMapping>>);

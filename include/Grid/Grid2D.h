@@ -9,9 +9,9 @@
 
 // 二维数组：行轴逐行、列轴逐列，行主序；行视图只从左值借用，不保活原数组。
 template<MappingLike RowAxis, MappingLike ColumnAxis>
-class Grid2D : private std::array<double, static_cast<std::size_t>(RowAxis::count) * static_cast<std::size_t>(ColumnAxis::count)>
+class Grid2D : private std::array<double, RowAxis::count * ColumnAxis::count>
 {
-    using Base = std::array<double, static_cast<std::size_t>(RowAxis::count) * static_cast<std::size_t>(ColumnAxis::count)>;
+    using Base = std::array<double, RowAxis::count * ColumnAxis::count>;
 public:
     using RowAxisType = RowAxis;
     using ColumnAxisType = ColumnAxis;
@@ -24,10 +24,9 @@ public:
 
     [[nodiscard]] constexpr std::span<const double> row(const std::size_t index) const & noexcept
     {
-        if (index >= static_cast<std::size_t>(RowAxis::count))
+        if (index >= RowAxis::count)
             return {};
-        return {this->data() + index * static_cast<std::size_t>(ColumnAxis::count),
-                static_cast<std::size_t>(ColumnAxis::count)};
+        return {this->data() + index * ColumnAxis::count, ColumnAxis::count};
     }
     auto row(std::size_t) const && = delete;
 

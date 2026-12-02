@@ -51,6 +51,7 @@ static_assert(TableGeneratorLike<AxisEdges>);
 static_assert(!TableGeneratorLike<TableGenerator<3>>);
 static_assert(!TableGeneratorLike<std::array<double, 3>>);
 static_assert(!MappingLike<IndependentAxis>);
+static_assert(std::same_as<decltype(LinearAxis::count), const std::size_t>);
 static_assert(std::derived_from<NonLinearAxis, NonLinearMappingBase<AxisEdges>>);
 static_assert(std::derived_from<LookupAxis, NonLinearMappingBase<LookupValues>>);
 static_assert(LinearMappingLike<LinearAxis> && !LinearMappingLike<NonLinearAxis> && !LinearMappingLike<LookupAxis>);

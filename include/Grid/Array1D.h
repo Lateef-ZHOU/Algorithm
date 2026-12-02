@@ -8,9 +8,9 @@
 
 // 一维数组：每个轴点一个元素。
 template<MappingLike Axis, class T = double>
-class Array1D final : private std::array<T, static_cast<std::size_t>(Axis::count)>
+class Array1D final : private std::array<T, Axis::count>
 {
-    using Base = std::array<T, static_cast<std::size_t>(Axis::count)>;
+    using Base = std::array<T, Axis::count>;
 public:
     using AxisType = Axis;
     constexpr Array1D() noexcept : Base{} {}

@@ -33,7 +33,7 @@ class Mapping
     static_assert(Count > 0, "点数须为正");
 
 public:
-    static constexpr int count = Count;
+    static constexpr std::size_t count = static_cast<std::size_t>(Count);
 
     virtual constexpr ~Mapping() = default;
     // 下标 count 对应覆盖终点。
@@ -43,10 +43,9 @@ public:
     [[nodiscard]] constexpr double interpolate(const double index) const noexcept
     {
         if (!MappingDetail::finite(index)) return std::numeric_limits<double>::quiet_NaN();
-        const auto last = static_cast<std::size_t>(count);
-        const double clamped = std::clamp(index, 0.0, static_cast<double>(last));
+        const double clamped = std::clamp(index, 0.0, static_cast<double>(count));
         const auto low = static_cast<std::size_t>(clamped);
-        const auto high = std::min(low + 1, last);
+        const auto high = std::min(low + 1, count);
         const double fraction = clamped - static_cast<double>(low);
         const double lower = at(low);
         const double upper = at(high);
@@ -167,7 +166,8 @@ inline constexpr bool isMonotonicTable<NonLinearMapping<Generator>> = true;
 }
 
 template<class T>
-concept MappingLike = std::derived_from<T, Mapping<T::count>> && std::default_initializable<T>
+concept MappingLike = std::same_as<decltype(T::count), const std::size_t>
+    && std::derived_from<T, Mapping<T::count>> && std::default_initializable<T>
     && requires(const T *axis) {
         MappingDetail::isLinear(axis);
     };

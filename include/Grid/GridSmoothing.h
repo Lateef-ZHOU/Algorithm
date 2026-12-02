@@ -15,7 +15,7 @@ template<Grid2DLike Grid>
 {
     using BaseGrid = Grid2D<typename Grid::RowAxisType, typename Grid::ColumnAxisType>;
     constexpr auto rows = static_cast<std::ptrdiff_t>(Grid::RowAxisType::count);
-    constexpr auto columns = static_cast<std::size_t>(Grid::ColumnAxisType::count);
+    constexpr auto columns = Grid::ColumnAxisType::count;
     if (!source)
         return {};
 
@@ -44,7 +44,7 @@ template<Grid2DLike Grid>
 {
     using BaseGrid = Grid2D<typename Grid::RowAxisType, typename Grid::ColumnAxisType>;
     constexpr auto rows = static_cast<std::ptrdiff_t>(Grid::RowAxisType::count);
-    constexpr auto columns = static_cast<std::size_t>(Grid::ColumnAxisType::count);
+    constexpr auto columns = Grid::ColumnAxisType::count;
     if (!source)
         return {};
 

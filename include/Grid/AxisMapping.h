@@ -48,8 +48,7 @@ public:
         // 直接使用整数终点，避免将舍入后的浮点终点转回整数。
         if (index >= static_cast<double>(count)) return at(count);
         const auto low = static_cast<std::size_t>(index);
-        const double fraction = index - static_cast<double>(low);
-        return std::lerp(at(low), at(low + 1), fraction);
+        return std::lerp(at(low), at(low + 1), index - static_cast<double>(low));
     }
 };
 

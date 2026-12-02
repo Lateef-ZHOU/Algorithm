@@ -122,7 +122,7 @@ public:
         if (!compare(edges.front(), coordinate)) return 0.0;
         if (compare(edges.back(), coordinate)) return static_cast<double>(Base::count - 1);
 
-        const auto it = std::lower_bound(edges.begin(), edges.end(), coordinate, compare);
+        const auto it = std::ranges::lower_bound(edges, coordinate, compare);
         const auto index = it - edges.begin();
         if (*it == coordinate) return static_cast<double>(index);
         const double lower = *(it - 1);

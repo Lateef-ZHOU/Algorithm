@@ -36,6 +36,12 @@ struct RepeatedEdges final
     [[nodiscard]] static consteval std::array<double, size> makeCoordinates() noexcept { return {0.0, 15.0, 15.0}; }
 };
 
+struct DescendingRepeatedEdges final
+{
+    static constexpr std::size_t size = 3;
+    [[nodiscard]] static consteval std::array<double, size> makeCoordinates() noexcept { return {30.0, 15.0, 15.0}; }
+};
+
 struct LookupValues final
 {
     static constexpr std::size_t size = 3;
@@ -68,6 +74,7 @@ using WideLinearAxis = LinearMapping<0.0, 1.0, std::numeric_limits<std::size_t>:
 using MonotonicTableAxis = MonotonicTableMapping<AxisEdges>;
 using DescendingAxis = MonotonicTableMapping<DescendingEdges>;
 using RepeatedTailAxis = MonotonicTableMapping<RepeatedEdges>;
+using DescendingRepeatedTailAxis = MonotonicTableMapping<DescendingRepeatedEdges>;
 using FlatAxis = MonotonicTableMapping<FlatEdges<1>>;
 using LookupAxis = ArbitraryTableMapping<LookupValues>;
 
@@ -79,7 +86,8 @@ struct LookupWithIndexAt : TableMapping<LookupValues>
 static_assert(ValueObject<IndependentAxis>);
 static_assert(ValueObject<LookupWithIndexAt>);
 static_assert(ValueObject<AxisEdges> && ValueObject<DescendingEdges>
-    && ValueObject<RepeatedEdges> && ValueObject<LookupValues> && ValueObject<FlatEdges<2>>);
+    && ValueObject<RepeatedEdges> && ValueObject<DescendingRepeatedEdges>
+    && ValueObject<LookupValues> && ValueObject<FlatEdges<2>>);
 static_assert(ValueObject<MissingCoordinates> && ValueObject<WrongCoordinateCount>);
 static_assert(TableGeneratorLike<AxisEdges> && !std::default_initializable<AxisEdges>);
 static_assert(!TableGeneratorLike<MissingCoordinates> && !TableGeneratorLike<WrongCoordinateCount>);
@@ -120,6 +128,8 @@ static_assert(MonotonicTableAxis{}.indexAt(-1.0) == 0.0 && MonotonicTableAxis{}.
 static_assert(DescendingAxis{}.indexAt(76.0) == 0.0 && DescendingAxis{}.indexAt(75.0) == 0.0
     && DescendingAxis{}.indexAt(45.0) == 0.5 && DescendingAxis{}.indexAt(-1.0) == 2.0);
 static_assert(RepeatedTailAxis{}.indexAt(15.0) == 1.0 && RepeatedTailAxis{}.indexAt(16.0) == 2.0);
+static_assert(DescendingRepeatedTailAxis{}.indexAt(15.0) == 1.0
+    && DescendingRepeatedTailAxis{}.indexAt(14.0) == 2.0);
 static_assert(MonotonicTableAxis{}.indexAt(std::numeric_limits<double>::max()) == 2.0);
 static_assert(DescendingAxis{}.indexAt(std::numeric_limits<double>::lowest()) == 2.0);
 static_assert(FlatAxis{}.indexAt(-1.0) == 0.0 && FlatAxis{}.indexAt(0.0) == 0.0

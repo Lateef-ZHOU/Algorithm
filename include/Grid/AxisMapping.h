@@ -39,15 +39,15 @@ public:
     // 下标 count 对应覆盖终点。
     [[nodiscard]] virtual constexpr double at(std::size_t index) const noexcept = 0;
 
-    // 分数下标在相邻点间线性插值；越界取端点，非有限输入返回 NaN。
+    // 非有限下标返回 NaN。到达或越过边界时直接取端点，区间内做线性插值。
     [[nodiscard]] constexpr double interpolate(const double index) const noexcept
     {
         if (!MappingDetail::finite(index)) return std::numeric_limits<double>::quiet_NaN();
+        if (index <= 0.0) return at(0);
         // 直接使用整数终点，避免将舍入后的浮点终点转回整数。
         if (index >= static_cast<double>(count)) return at(count);
-        const double clamped = std::max(index, 0.0);
-        const auto low = static_cast<std::size_t>(clamped);
-        const double fraction = clamped - static_cast<double>(low);
+        const auto low = static_cast<std::size_t>(index);
+        const double fraction = index - static_cast<double>(low);
         const double lower = at(low);
         const double upper = at(low + 1);
         return lower + (upper - lower) * fraction;

@@ -50,6 +50,9 @@ constexpr bool rejectsTableAxes = !requires { typename NonLinearMappingBase<G>; 
 using LinearAxis = LinearMapping<0.0, 2.0, 2>;
 using WideLinearAxis = LinearMapping<0.0, 1.0, std::numeric_limits<std::size_t>::max()>;
 using NonLinearAxis = NonLinearMapping<AxisEdges>;
+using DescendingAxis = NonLinearMapping<DescendingEdges>;
+using RepeatedTailAxis = NonLinearMapping<RepeatedEdges>;
+using FlatAxis = NonLinearMapping<ShortTable<2>>;
 using LookupAxis = TableMapping<LookupValues>;
 
 struct LookupWithIndexAt : NonLinearMappingBase<LookupValues>
@@ -65,15 +68,15 @@ static_assert(TableGeneratorLike<AxisEdges>);
 static_assert(!TableGeneratorLike<TableGenerator<3>>);
 static_assert(!TableGeneratorLike<std::array<double, 3>>);
 static_assert(rejectsTableAxes<ShortTable<0>> && rejectsTableAxes<ShortTable<1>>);
-static_assert(NonLinearMapping<ShortTable<2>>::count == 1 && TableMapping<ShortTable<2>>::count == 1);
+static_assert(FlatAxis::count == 1 && TableMapping<ShortTable<2>>::count == 1);
 static_assert(!MappingLike<IndependentAxis>);
 static_assert(std::same_as<decltype(LinearAxis::count), const std::size_t>);
 static_assert(std::derived_from<NonLinearAxis, NonLinearMappingBase<AxisEdges>>);
 static_assert(std::derived_from<LookupAxis, NonLinearMappingBase<LookupValues>>);
 static_assert(LinearMappingLike<LinearAxis> && !LinearMappingLike<NonLinearAxis> && !LinearMappingLike<LookupAxis>);
 static_assert(MonotonicMappingLike<LinearAxis> && MonotonicMappingLike<NonLinearAxis>);
-static_assert(MonotonicMappingLike<NonLinearMapping<DescendingEdges>>);
-static_assert(MonotonicMappingLike<NonLinearMapping<RepeatedEdges>>);
+static_assert(MonotonicMappingLike<DescendingAxis>);
+static_assert(MonotonicMappingLike<RepeatedTailAxis>);
 static_assert(MappingLike<LookupAxis> && !MonotonicMappingLike<LookupAxis>);
 static_assert(MappingLike<LookupWithIndexAt> && !MonotonicMappingLike<LookupWithIndexAt>);
 static_assert(static_cast<const Mapping<2> &>(LinearAxis{}).interpolate(1.5) == 3.0);
@@ -81,6 +84,15 @@ static_assert(static_cast<const Mapping<2> &>(NonLinearAxis{}).interpolate(1.5) 
 static_assert(static_cast<const Mapping<2> &>(LookupAxis{}).interpolate(0.5) == 3.0);
 static_assert(WideLinearAxis{}.interpolate(std::numeric_limits<double>::max())
     == WideLinearAxis{}.at(WideLinearAxis::count));
+static_assert(NonLinearAxis::indexAt(-1.0) == 0.0 && NonLinearAxis::indexAt(0.0) == 0.0
+    && NonLinearAxis::indexAt(5.0) == 1.5 && NonLinearAxis::indexAt(9.0) == 2.0);
+static_assert(DescendingAxis::indexAt(76.0) == 0.0 && DescendingAxis::indexAt(75.0) == 0.0
+    && DescendingAxis::indexAt(45.0) == 0.5 && DescendingAxis::indexAt(-1.0) == 2.0);
+static_assert(RepeatedTailAxis::indexAt(15.0) == 1.0 && RepeatedTailAxis::indexAt(16.0) == 2.0);
+static_assert(NonLinearAxis::indexAt(std::numeric_limits<double>::max()) == 2.0);
+static_assert(DescendingAxis::indexAt(std::numeric_limits<double>::lowest()) == 2.0);
+static_assert(FlatAxis::indexAt(-1.0) == 0.0 && FlatAxis::indexAt(0.0) == 0.0
+    && FlatAxis::indexAt(1.0) == 0.0);
 }
 
 static_assert(std::is_same_v<decltype(LinAlg::Mat3{} / 2.0), std::optional<LinAlg::Mat3>>);
@@ -206,6 +218,11 @@ static_assert([] {
 
 int main()
 {
+    constexpr double infinity = std::numeric_limits<double>::infinity();
+    for (const double coordinate : {-infinity, infinity, std::numeric_limits<double>::quiet_NaN()})
+        if (!std::isnan(NonLinearAxis::indexAt(coordinate)) || !std::isnan(FlatAxis::indexAt(coordinate)))
+            return 14;
+
     // 向量只存分量；有效静风与缺测由 optional 区分。
     const auto zero = [](const LinAlg::Vec3 &v) { return v.x() == 0 && v.y() == 0 && v.z() == 0; };
     static_assert(sizeof(LinAlg::Vec3) == sizeof(std::array<double, 3>));

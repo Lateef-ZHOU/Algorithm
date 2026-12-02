@@ -24,7 +24,6 @@ namespace MappingDetail
 {
 [[nodiscard]] constexpr bool finite(double value) noexcept
 { return value >= std::numeric_limits<double>::lowest() && value <= std::numeric_limits<double>::max(); }
-[[nodiscard]] constexpr double abs(const double value) noexcept { return value < 0.0 ? -value : value; }
 
 } // namespace MappingDetail
 
@@ -121,20 +120,21 @@ public:
     [[nodiscard]] static constexpr double indexAt(const double coordinate) noexcept
     {
         if (!MappingDetail::finite(coordinate)) return std::numeric_limits<double>::quiet_NaN();
-        const auto &edges = Base::edges;
-        const double first = edges.front(), last = edges.back();
-        const double low = std::min(first, last), high = std::max(first, last);
-        if (coordinate < low || coordinate > high)
-            return MappingDetail::abs(coordinate - first) <= MappingDetail::abs(coordinate - last)
-                ? 0.0 : static_cast<double>(Base::count);
-        const bool ascending = first <= last;
-        const auto it = ascending ? std::lower_bound(edges.begin(), edges.end(), coordinate)
-                                  : std::lower_bound(edges.begin(), edges.end(), coordinate, std::greater<double>{});
-        const auto highIndex = static_cast<std::size_t>(it - edges.begin());
-        if (*it == coordinate) return static_cast<double>(highIndex);
-        const auto lowIndex = highIndex - 1;
-        const double lower = edges[lowIndex], upper = edges[highIndex];
-        return lowIndex + (coordinate - lower) / (upper - lower);
+        constexpr auto &edges = Base::edges;
+        if constexpr (edges.front() == edges.back()) {
+            return 0.0;
+        } else {
+            constexpr auto compare = std::conditional_t<
+                (edges.front() < edges.back()), std::less<>, std::greater<>>{};
+            if (compare(coordinate, edges.front())) return 0.0;
+            if (compare(edges.back(), coordinate)) return static_cast<double>(Base::count);
+
+            const auto it = std::lower_bound(edges.begin(), edges.end(), coordinate, compare);
+            const auto index = it - edges.begin();
+            if (*it == coordinate) return static_cast<double>(index);
+            const double lower = *(it - 1);
+            return static_cast<double>(index - 1) + (coordinate - lower) / (*it - lower);
+        }
     }
 };
 

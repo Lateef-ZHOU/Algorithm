@@ -19,7 +19,7 @@
 
 `MappingLike` 接受可默认构造的线性轴和表轴，并要求它们公开继承对应点数的 `Mapping<Count>`。模板参数 `Count`、静态成员 `count` 和 `at()` 的下标均为 `std::size_t`，点数须为正。插值先检查下标的有限性，在起点及以下直接返回 `at(0)`，在覆盖终点及以上直接返回 `at(count)`，区间内用 `std::lerp` 插值。`LinearMappingLike` 通过继承关系识别线性轴，也接受它的派生类型。
 
-`LinearMapping` 直接传点数给基类，用起点和步长表达线性轴。线性反查按步长换算并钳位到轴的覆盖区间，零步长返回下标 0。
+`LinearMapping` 直接传点数给基类，用起点和步长表达线性轴。零步长直接返回下标 0。非零步长的反查以可排序的坐标为输入，按步长换算后用 `std::clamp` 将下标限制在 `[0, count]`。
 
 表轴接收实现 `TableGenerator<N>` 的生成器类型。纯虚 `operator()` 规定返回 `std::array<double, N>`，`TableGeneratorLike` 要求公开继承、可默认构造且至少有两项。满足约束后，映射用 `N - 1` 作为点数，在编译期生成并静态持有坐标表，末项为覆盖终点。`NonLinearMapping` 校验坐标有限且非降或非增，并提供反查。`TableMapping` 允许任意逐点值，提供正向查值和插值。`MonotonicMappingLike` 接受带 `indexAt()` 的线性轴和已校验的单调非线性轴。
 

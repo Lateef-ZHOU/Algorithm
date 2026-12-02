@@ -70,11 +70,7 @@ struct LinearMapping : public Mapping<Count>
         if constexpr (Step == 0.0) {
             return 0.0;
         } else {
-            const double index = (coordinate - Start) / Step;
-            constexpr auto endIndex = static_cast<double>(Count);
-            if (index < 0.0) return 0.0;
-            if (index > endIndex) return endIndex;
-            return index;
+            return std::clamp((coordinate - Start) / Step, 0.0, static_cast<double>(Count));
         }
     }
 };

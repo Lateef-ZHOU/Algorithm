@@ -117,18 +117,15 @@ public:
     {
         if (!MappingDetail::finite(coordinate)) return std::numeric_limits<double>::quiet_NaN();
         constexpr auto &edges = Base::edges;
-        if constexpr (edges.front() == edges.back()) {
-            return 0.0;
-        } else {
-            if (compare(coordinate, edges.front())) return 0.0;
-            if (compare(edges.back(), coordinate)) return static_cast<double>(Base::count - 1);
+        if constexpr (edges.front() == edges.back()) return 0.0;
+        if (compare(coordinate, edges.front())) return 0.0;
+        if (compare(edges.back(), coordinate)) return static_cast<double>(Base::count - 1);
 
-            const auto it = std::lower_bound(edges.begin(), edges.end(), coordinate, compare);
-            const auto index = it - edges.begin();
-            if (*it == coordinate) return static_cast<double>(index);
-            const double lower = *(it - 1);
-            return static_cast<double>(index - 1) + (coordinate - lower) / (*it - lower);
-        }
+        const auto it = std::lower_bound(edges.begin(), edges.end(), coordinate, compare);
+        const auto index = it - edges.begin();
+        if (*it == coordinate) return static_cast<double>(index);
+        const double lower = *(it - 1);
+        return static_cast<double>(index - 1) + (coordinate - lower) / (*it - lower);
     }
 };
 

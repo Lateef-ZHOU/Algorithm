@@ -91,26 +91,26 @@ concept TableGeneratorLike = std::same_as<decltype(G::size), const std::size_t>
 
 // 表映射共用坐标和正向查值，末项是覆盖终点。
 template<TableGeneratorLike Generator>
-struct NonLinearMappingBase : public Mapping<Generator::size - 1>
+struct TableMapping : public Mapping<Generator::size - 1>
 {
     static constexpr auto edges = Generator::makeCoordinates();
     [[nodiscard]] constexpr double at(std::size_t index) const noexcept override { return edges[index]; }
 };
 
-// 单调非线性映射在编译期校验表，并提供反查。
+// 单调表映射在编译期校验基类的坐标，并提供反查。
 template<TableGeneratorLike Generator>
-struct NonLinearMapping : public NonLinearMappingBase<Generator>,
-                          public MonotonicMapping<NonLinearMappingBase<Generator>::count>
+struct MonotonicTableMapping : public TableMapping<Generator>,
+                               public MonotonicMapping<TableMapping<Generator>::count>
 {
 private:
-    using Base = NonLinearMappingBase<Generator>;
+    using Base = TableMapping<Generator>;
     static constexpr bool finiteEdges = std::ranges::all_of(Base::edges, MappingDetail::finite);
     static constexpr auto compare = std::conditional_t<
         (finiteEdges && Base::edges.front() > Base::edges.back()), std::greater<>, std::less<>>{};
 
     // 坐标有限，且整条非降或非增。允许相邻坐标相等。
     static_assert(finiteEdges && std::ranges::is_sorted(Base::edges, compare),
-                  "非线性映射的坐标须有限且单调（非降或非增）");
+                  "单调表映射的坐标须有限且单调（非降或非增）");
 
 public:
     // 只反查本类型已在编译期验证过的单调坐标表。
@@ -135,7 +135,7 @@ public:
 
 // 任意表映射允许坐标折返，供逐点值映射使用。
 template<TableGeneratorLike Generator>
-struct TableMapping : public NonLinearMappingBase<Generator>
+struct ArbitraryTableMapping : public TableMapping<Generator>
 {
 };
 
@@ -146,7 +146,7 @@ template<double Start, double Step, std::size_t Count>
 constexpr std::true_type isLinear(const LinearMapping<Start, Step, Count> *) noexcept { return {}; }
 
 template<TableGeneratorLike Generator>
-constexpr std::false_type isLinear(const NonLinearMappingBase<Generator> *) noexcept { return {}; }
+constexpr std::false_type isLinear(const TableMapping<Generator> *) noexcept { return {}; }
 }
 
 template<class T>
@@ -176,6 +176,6 @@ struct PolicyEdges final
     [[nodiscard]] static consteval std::array<double, size> makeCoordinates() noexcept { return {0.0, 1.0}; }
 };
 static_assert(ValueObject<PolicyEdges>
-    && ValueObject<NonLinearMappingBase<PolicyEdges>>
-    && ValueObject<NonLinearMapping<PolicyEdges>> && ValueObject<TableMapping<PolicyEdges>>);
+    && ValueObject<TableMapping<PolicyEdges>>
+    && ValueObject<MonotonicTableMapping<PolicyEdges>> && ValueObject<ArbitraryTableMapping<PolicyEdges>>);
 }

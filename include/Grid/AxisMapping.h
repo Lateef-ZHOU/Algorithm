@@ -43,14 +43,13 @@ public:
     [[nodiscard]] constexpr double interpolate(const double index) const noexcept
     {
         if (!MappingDetail::finite(index)) return std::numeric_limits<double>::quiet_NaN();
-        const double endIndex = static_cast<double>(count);
-        const double clamped = std::clamp(index, 0.0, endIndex);
-        // 末端的浮点值可能向上舍入到 size_t 范围之外。
-        const auto low = clamped == endIndex ? count : static_cast<std::size_t>(clamped);
-        const auto high = low == count ? count : low + 1;
+        // 直接使用整数终点，避免将舍入后的浮点终点转回整数。
+        if (index >= static_cast<double>(count)) return at(count);
+        const double clamped = std::max(index, 0.0);
+        const auto low = static_cast<std::size_t>(clamped);
         const double fraction = clamped - static_cast<double>(low);
         const double lower = at(low);
-        const double upper = at(high);
+        const double upper = at(low + 1);
         return lower + (upper - lower) * fraction;
     }
 };

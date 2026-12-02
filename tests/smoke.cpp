@@ -68,7 +68,7 @@ using WideLinearAxis = LinearMapping<0.0, 1.0, std::numeric_limits<std::size_t>:
 using MonotonicTableAxis = MonotonicTableMapping<AxisEdges>;
 using DescendingAxis = MonotonicTableMapping<DescendingEdges>;
 using RepeatedTailAxis = MonotonicTableMapping<RepeatedEdges>;
-using FlatAxis = MonotonicTableMapping<FlatEdges<2>>;
+using FlatAxis = MonotonicTableMapping<FlatEdges<1>>;
 using LookupAxis = ArbitraryTableMapping<LookupValues>;
 
 struct LookupWithIndexAt : TableMapping<LookupValues>
@@ -85,16 +85,16 @@ static_assert(TableGeneratorLike<AxisEdges> && !std::default_initializable<AxisE
 static_assert(!TableGeneratorLike<MissingCoordinates> && !TableGeneratorLike<WrongCoordinateCount>);
 static_assert(!TableGeneratorLike<std::array<double, 3>>);
 static_assert(!hasMapping<0> && hasMapping<1>);
-static_assert(!TableGeneratorLike<FlatEdges<0>> && !TableGeneratorLike<FlatEdges<1>>);
-static_assert(TableGeneratorLike<FlatEdges<2>>);
-static_assert(FlatAxis::count == 1 && ArbitraryTableMapping<FlatEdges<2>>::count == 1);
+static_assert(!TableGeneratorLike<FlatEdges<0>>);
+static_assert(TableGeneratorLike<FlatEdges<1>> && TableGeneratorLike<FlatEdges<2>>);
+static_assert(FlatAxis::count == 1 && ArbitraryTableMapping<FlatEdges<1>>::count == 1);
 static_assert(!MappingLike<IndependentAxis>);
 static_assert(std::same_as<decltype(LinearAxis::count), const std::size_t>);
 static_assert(MappingLike<TableMapping<AxisEdges>>);
 static_assert(std::derived_from<MonotonicTableAxis, TableMapping<AxisEdges>>
     && std::derived_from<ArbitraryTableMapping<AxisEdges>, TableMapping<AxisEdges>>);
-static_assert(std::derived_from<MonotonicTableAxis, Mapping<2>>);
-static_assert(!std::is_base_of_v<Mapping<2>, MonotonicMapping<2>>);
+static_assert(std::derived_from<MonotonicTableAxis, Mapping<3>>);
+static_assert(!std::is_base_of_v<Mapping<3>, MonotonicMapping<3>>);
 static_assert(std::derived_from<LookupAxis, TableMapping<LookupValues>>);
 static_assert(std::same_as<decltype(TableMapping<AxisEdges>::edges),
     const std::array<double, AxisEdges::size>>);
@@ -105,13 +105,16 @@ static_assert(MonotonicMappingLike<DescendingAxis>);
 static_assert(MonotonicMappingLike<RepeatedTailAxis>);
 static_assert(MappingLike<LookupAxis> && !MonotonicMappingLike<LookupAxis>);
 static_assert(MappingLike<LookupWithIndexAt> && !MonotonicMappingLike<LookupWithIndexAt>);
-static_assert(static_cast<const MonotonicMapping<2> &>(LinearAxis{}).indexAt(3.0) == 1.5);
-static_assert(static_cast<const MonotonicMapping<2> &>(MonotonicTableAxis{}).indexAt(5.0) == 1.5);
-static_assert(static_cast<const Mapping<2> &>(LinearAxis{}).interpolate(1.5) == 3.0);
-static_assert(static_cast<const Mapping<2> &>(MonotonicTableAxis{}).interpolate(1.5) == 5.0);
-static_assert(static_cast<const Mapping<2> &>(LookupAxis{}).interpolate(0.5) == 3.0);
+static_assert(static_cast<const MonotonicMapping<2> &>(LinearAxis{}).indexAt(1.0) == 0.5);
+static_assert(static_cast<const MonotonicMapping<3> &>(MonotonicTableAxis{}).indexAt(5.0) == 1.5);
+static_assert(static_cast<const Mapping<2> &>(LinearAxis{}).interpolate(0.5) == 1.0);
+static_assert(LinearAxis{}.interpolate(1.5) == 2.0 && LinearAxis{}.indexAt(3.0) == 1.0);
+static_assert(static_cast<const Mapping<3> &>(MonotonicTableAxis{}).interpolate(1.5) == 5.0);
+static_assert(MonotonicTableAxis::count == 3 && MonotonicTableAxis{}.at(MonotonicTableAxis::count - 1) == 8.0
+    && MonotonicTableAxis{}.interpolate(3.0) == 8.0);
+static_assert(static_cast<const Mapping<3> &>(LookupAxis{}).interpolate(0.5) == 3.0);
 static_assert(WideLinearAxis{}.interpolate(std::numeric_limits<double>::max())
-    == WideLinearAxis{}.at(WideLinearAxis::count));
+    == WideLinearAxis{}.at(WideLinearAxis::count - 1));
 static_assert(MonotonicTableAxis{}.indexAt(-1.0) == 0.0 && MonotonicTableAxis{}.indexAt(0.0) == 0.0
     && MonotonicTableAxis{}.indexAt(5.0) == 1.5 && MonotonicTableAxis{}.indexAt(9.0) == 2.0);
 static_assert(DescendingAxis{}.indexAt(76.0) == 0.0 && DescendingAxis{}.indexAt(75.0) == 0.0
@@ -121,6 +124,7 @@ static_assert(MonotonicTableAxis{}.indexAt(std::numeric_limits<double>::max()) =
 static_assert(DescendingAxis{}.indexAt(std::numeric_limits<double>::lowest()) == 2.0);
 static_assert(FlatAxis{}.indexAt(-1.0) == 0.0 && FlatAxis{}.indexAt(0.0) == 0.0
     && FlatAxis{}.indexAt(1.0) == 0.0);
+static_assert(FlatAxis{}.interpolate(0.5) == 0.0);
 }
 
 static_assert(std::is_same_v<decltype(LinAlg::Mat3{} / 2.0), std::optional<LinAlg::Mat3>>);

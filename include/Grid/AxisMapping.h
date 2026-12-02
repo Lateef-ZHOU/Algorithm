@@ -35,7 +35,7 @@ public:
     static constexpr std::size_t count = Count;
 
     virtual constexpr ~Mapping() = default;
-    // 下标 count 对应覆盖终点。
+    // count 是坐标项数，末点下标为 count - 1。
     [[nodiscard]] virtual constexpr double at(std::size_t index) const noexcept = 0;
 
     // 非有限下标返回 NaN。到达或越过边界时直接取端点，区间内做线性插值。
@@ -43,8 +43,8 @@ public:
     {
         if (!MappingDetail::finite(index)) return std::numeric_limits<double>::quiet_NaN();
         if (index <= 0.0) return at(0);
-        // 直接使用整数终点，避免将舍入后的浮点终点转回整数。
-        if (index >= static_cast<double>(count)) return at(count);
+        // 直接使用整数末点下标，避免将舍入后的浮点上界转回整数。
+        if (index >= static_cast<double>(count - 1)) return at(count - 1);
         const auto low = static_cast<std::size_t>(index);
         return std::lerp(at(low), at(low + 1), index - static_cast<double>(low));
     }
@@ -59,8 +59,7 @@ public:
     [[nodiscard]] virtual constexpr double indexAt(double coordinate) const noexcept = 0;
 };
 
-// 线性映射：起点、步长、点数是静态模板值。步长是权威值——用覆盖终点反推步长要做除法，
-// 既有舍入也说不清末点边界归谁；覆盖终点由乘加导出，是末点的右边界（不含在点内）。
+// 线性映射由静态起点、步长和点数定义。第 i 项坐标由起点和步长直接计算。
 template<double Start, double Step, std::size_t Count>
 struct LinearMapping : public Mapping<Count>, public MonotonicMapping<Count>
 {
@@ -68,7 +67,7 @@ struct LinearMapping : public Mapping<Count>, public MonotonicMapping<Count>
                   "轴起点与步长须有限");
     static constexpr double start = Start;
     static constexpr double step = Step;
-    static_assert(MappingDetail::finite(Start + Step * static_cast<double>(Count)), "轴的覆盖终点须有限");
+    static_assert(MappingDetail::finite(Start + Step * static_cast<double>(Count - 1)), "轴的末点须有限");
 
     [[nodiscard]] constexpr double at(std::size_t index) const noexcept override
     { return Start + Step * static_cast<double>(index); }
@@ -77,7 +76,7 @@ struct LinearMapping : public Mapping<Count>, public MonotonicMapping<Count>
         if constexpr (Step == 0.0) {
             return 0.0;
         } else {
-            return std::clamp((coordinate - Start) / Step, 0.0, static_cast<double>(Count));
+            return std::clamp((coordinate - Start) / Step, 0.0, static_cast<double>(Count - 1));
         }
     }
 };
@@ -85,13 +84,13 @@ struct LinearMapping : public Mapping<Count>, public MonotonicMapping<Count>
 template<class G>
 concept TableGeneratorLike = std::same_as<decltype(G::size), const std::size_t>
     && requires {
+        typename Mapping<G::size>;
         { G::makeCoordinates() } -> std::same_as<std::array<double, G::size>>;
-        requires (G::size >= 2);
     };
 
-// 表映射共用坐标和正向查值，末项是覆盖终点。
+// 表映射共用坐标和正向查值，每项坐标对应一个数据点。
 template<TableGeneratorLike Generator>
-struct TableMapping : public Mapping<Generator::size - 1>
+struct TableMapping : public Mapping<Generator::size>
 {
     static constexpr auto edges = Generator::makeCoordinates();
     [[nodiscard]] constexpr double at(std::size_t index) const noexcept override { return edges[index]; }
@@ -122,7 +121,7 @@ public:
             return 0.0;
         } else {
             if (compare(coordinate, edges.front())) return 0.0;
-            if (compare(edges.back(), coordinate)) return static_cast<double>(Base::count);
+            if (compare(edges.back(), coordinate)) return static_cast<double>(Base::count - 1);
 
             const auto it = std::lower_bound(edges.begin(), edges.end(), coordinate, compare);
             const auto index = it - edges.begin();

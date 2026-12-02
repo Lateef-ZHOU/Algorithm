@@ -17,13 +17,13 @@
 
 `AxisMapping.h` 提供线性轴、单调表和任意表映射。`Grid2D.h` 提供固定存储 `double` 的行主序定长网格，行列尺寸由两个映射确定，行列乘积须在 `std::size_t` 范围内。`Grid2D` 的构造和析构均为 `protected`，由具体网格类型公开构造并持有。网格只从左值借出只读行视图，借用不延长网格寿命，网格保持固定身份。
 
-`MappingLike` 接受可默认构造的线性轴和表轴，并要求它们公开继承对应点数的 `Mapping<Count>`。`Mapping` 的模板约束要求 `Count > 0`。模板参数 `Count`、静态成员 `count` 和 `at()` 的下标均为 `std::size_t`。插值先检查下标的有限性，在起点及以下直接返回 `at(0)`，在覆盖终点及以上直接返回 `at(count)`，区间内用 `std::lerp` 插值。`LinearMappingLike` 通过继承关系识别线性轴，也接受它的派生类型。
+`MappingLike` 接受可默认构造的线性轴和表轴，并要求它们公开继承对应点数的 `Mapping<Count>`。`Mapping` 的模板约束要求 `Count > 0`。静态成员 `count` 是坐标项数，合法下标为 `[0, count)`。模板参数 `Count`、成员 `count` 和 `at()` 的下标均为 `std::size_t`。插值先检查下标的有限性，在首末点及外侧直接返回 `at(0)` 或 `at(count - 1)`，区间内用 `std::lerp` 插值。`LinearMappingLike` 通过继承关系识别线性轴，也接受它的派生类型。
 
 `MonotonicMapping<Count>` 提供独立的纯虚 `indexAt()` 反查接口，`Mapping<Count>` 提供正向查值和插值。`MonotonicMappingLike` 要求轴满足 `MappingLike` 并公开继承同一点数的反查接口。调用方通过轴对象反查分数下标。
 
 `LinearMapping` 直接传点数给基类，用起点和步长表达线性轴。零步长直接返回下标 0。非零步长的反查以可排序的坐标为输入，按步长换算后用 `std::clamp` 将下标限制在 `[0, count]`。
 
-`TableGeneratorLike` 要求具体生成器声明静态坐标项数 `size`，类型为 `std::size_t` 且至少为 2，并提供返回 `std::array<double, size>` 的静态 `makeCoordinates()`。`TableMapping<Generator>` 在编译期直接生成并保存坐标表。任意表和单调表继承同一个表基类，共用 `edges` 和 `at()`。映射用 `size - 1` 作为点数，末项为覆盖终点。`MonotonicTableMapping` 在编译期校验基类坐标有限且单调，并通过独立的 `MonotonicMapping` 接口实现反查。反查的非有限输入返回 NaN，平轴的有限输入返回 0。其余表按轴向处理越界，命中重复坐标时返回首次出现的下标。`ArbitraryTableMapping` 接受任意逐点值，提供正向查值和插值。
+`TableGeneratorLike` 要求具体生成器声明正的静态坐标项数 `size`，类型为 `std::size_t`，并提供返回 `std::array<double, size>` 的静态 `makeCoordinates()`。`TableMapping<Generator>` 在编译期生成并保存坐标表，直接以 `size` 作为点数。任意表和单调表继承同一个表基类，共用 `edges` 和 `at()`。`MonotonicTableMapping` 在编译期校验基类坐标有限且单调，并通过独立的 `MonotonicMapping` 接口实现反查。反查的非有限输入返回 NaN，平轴的有限输入返回 0。其余表按轴向处理越界，命中重复坐标时返回首次出现的下标。`ArbitraryTableMapping` 接受任意逐点值，提供正向查值和插值。
 
 `Array1D.h` 提供同样由静态轴确定大小的一维数组。`shareValues()` 返回底层定长数组的只读共享指针，与原帧共用控制块。
 

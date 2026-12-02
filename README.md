@@ -17,7 +17,7 @@
 
 `AxisMapping.h` 提供线性、单调非线性和逐点表映射。`Grid2D.h` 提供固定存储 `double` 的行主序定长网格，行列尺寸由两个映射确定，行列乘积须在 `std::size_t` 范围内。`Grid2D` 的构造和析构均为 `protected`，由具体网格类型公开构造并持有。网格只从左值借出只读行视图，借用不延长网格寿命，网格保持固定身份。
 
-`MappingLike` 接受可默认构造的线性轴和表轴，并要求它们公开继承对应点数的 `Mapping<Count>`。模板参数 `Count`、静态成员 `count` 和 `at()` 的下标均为 `std::size_t`，点数须为正。插值先检查下标的有限性，在起点及以下直接返回 `at(0)`，在覆盖终点及以上直接返回 `at(count)`，区间内用 `std::lerp` 插值。`LinearMappingLike` 通过继承关系识别线性轴，也接受它的派生类型。
+`MappingLike` 接受可默认构造的线性轴和表轴，并要求它们公开继承对应点数的 `Mapping<Count>`。`Mapping` 的模板约束要求 `Count > 0`。模板参数 `Count`、静态成员 `count` 和 `at()` 的下标均为 `std::size_t`。插值先检查下标的有限性，在起点及以下直接返回 `at(0)`，在覆盖终点及以上直接返回 `at(count)`，区间内用 `std::lerp` 插值。`LinearMappingLike` 通过继承关系识别线性轴，也接受它的派生类型。
 
 `MonotonicMapping<Count>` 继承 `Mapping<Count>`，用纯虚 `indexAt()` 要求单调轴实现反查。`MonotonicMappingLike` 要求轴满足 `MappingLike` 并公开继承对应点数的单调基类。调用方通过轴对象反查分数下标。
 

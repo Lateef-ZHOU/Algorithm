@@ -43,6 +43,9 @@ struct FlatEdges final : TableGenerator<2>
 };
 
 template<std::size_t N>
+constexpr bool hasMapping = requires { typename Mapping<N>; };
+
+template<std::size_t N>
 constexpr bool hasTableGenerator = requires { typename TableGenerator<N>; };
 
 using LinearAxis = LinearMapping<0.0, 2.0, 2>;
@@ -65,6 +68,7 @@ static_assert(ValueObject<AxisEdges> && ValueObject<DescendingEdges>
 static_assert(TableGeneratorLike<AxisEdges>);
 static_assert(!TableGeneratorLike<TableGenerator<3>>);
 static_assert(!TableGeneratorLike<std::array<double, 3>>);
+static_assert(!hasMapping<0> && hasMapping<1>);
 static_assert(!hasTableGenerator<0> && !hasTableGenerator<1> && hasTableGenerator<2>);
 static_assert(FlatAxis::count == 1 && TableMapping<FlatEdges>::count == 1);
 static_assert(!MappingLike<IndependentAxis>);

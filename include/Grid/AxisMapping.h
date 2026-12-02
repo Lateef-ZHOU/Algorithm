@@ -28,10 +28,9 @@ namespace MappingDetail
 } // namespace MappingDetail
 
 template<std::size_t Count>
+    requires (Count > 0)
 class Mapping
 {
-    static_assert(Count > 0, "点数须为正");
-
 public:
     static constexpr std::size_t count = Count;
 

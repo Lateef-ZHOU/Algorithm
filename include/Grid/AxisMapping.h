@@ -143,7 +143,7 @@ concept MappingLike = std::same_as<decltype(T::count), const std::size_t>
 
 template<class T>
 concept LinearMappingLike = MappingLike<T> && requires(const T *axis) {
-    { MappingDetail::isLinear(axis) } -> std::same_as<std::true_type>;
+    MappingDetail::isLinear(axis);
 };
 
 template<class T>

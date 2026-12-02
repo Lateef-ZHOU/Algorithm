@@ -27,13 +27,13 @@ namespace MappingDetail
 
 } // namespace MappingDetail
 
-template<int Count>
+template<std::size_t Count>
 class Mapping
 {
     static_assert(Count > 0, "点数须为正");
 
 public:
-    static constexpr std::size_t count = static_cast<std::size_t>(Count);
+    static constexpr std::size_t count = Count;
 
     virtual constexpr ~Mapping() = default;
     // 下标 count 对应覆盖终点。
@@ -43,9 +43,11 @@ public:
     [[nodiscard]] constexpr double interpolate(const double index) const noexcept
     {
         if (!MappingDetail::finite(index)) return std::numeric_limits<double>::quiet_NaN();
-        const double clamped = std::clamp(index, 0.0, static_cast<double>(count));
-        const auto low = static_cast<std::size_t>(clamped);
-        const auto high = std::min(low + 1, count);
+        const double endIndex = static_cast<double>(count);
+        const double clamped = std::clamp(index, 0.0, endIndex);
+        // 末端的浮点值可能向上舍入到 size_t 范围之外。
+        const auto low = clamped == endIndex ? count : static_cast<std::size_t>(clamped);
+        const auto high = low == count ? count : low + 1;
         const double fraction = clamped - static_cast<double>(low);
         const double lower = at(low);
         const double upper = at(high);
@@ -55,7 +57,7 @@ public:
 
 // 线性映射：起点、步长、点数是静态模板值。步长是权威值——用覆盖终点反推步长要做除法，
 // 既有舍入也说不清末点边界归谁；覆盖终点由乘加导出，是末点的右边界（不含在点内）。
-template<double Start, double Step, int Count>
+template<double Start, double Step, std::size_t Count>
 struct LinearMapping : public Mapping<Count>
 {
     static_assert(MappingDetail::finite(Start) && MappingDetail::finite(Step),
@@ -91,11 +93,11 @@ struct TableGenerator
 
 template<class G>
 concept TableGeneratorLike = std::derived_from<G, TableGenerator<G::size>>
-    && std::default_initializable<G>;
+    && (G::size >= 2) && std::default_initializable<G>;
 
-// 末项是覆盖终点，点数为 N - 1。QML 元类型签名只包含生成器类型，坐标由映射静态持有。
+// 坐标表至少两项，末项是覆盖终点。QML 元类型签名只包含生成器类型，坐标由映射静态持有。
 template<TableGeneratorLike Generator>
-struct NonLinearMappingBase : public Mapping<static_cast<int>(Generator::size) - 1>
+struct NonLinearMappingBase : public Mapping<Generator::size - 1>
 {
     static constexpr std::array<double, Generator::size> edges =
         static_cast<const TableGenerator<Generator::size> &>(Generator{})();
@@ -119,7 +121,7 @@ private:
         return std::ranges::is_sorted(edges, std::ranges::greater{});
     }
 
-    static_assert(Base::edges.size() < 2 || monotonic(), "非线性映射的坐标须有限且单调（非降或非增）");
+    static_assert(monotonic(), "非线性映射的坐标须有限且单调（非降或非增）");
 
 public:
     // 只反查本类型已在编译期验证过的单调坐标表。
@@ -152,7 +154,7 @@ struct TableMapping : public NonLinearMappingBase<Generator>
 namespace MappingDetail
 {
 // 通过基类指针的模板推导识别轴的表示方式。
-template<double Start, double Step, int Count>
+template<double Start, double Step, std::size_t Count>
 constexpr std::true_type isLinear(const LinearMapping<Start, Step, Count> *) noexcept { return {}; }
 
 template<TableGeneratorLike Generator>

@@ -2,6 +2,7 @@
 #include <array>
 #include <concepts>
 #include <cstddef>
+#include <limits>
 #include <span>
 
 #include "AxisMapping.h"
@@ -9,6 +10,7 @@
 
 // 二维数组：行轴逐行、列轴逐列，行主序；行视图只从左值借用，不保活原数组。
 template<MappingLike RowAxis, MappingLike ColumnAxis>
+    requires (RowAxis::count <= std::numeric_limits<std::size_t>::max() / ColumnAxis::count)
 class Grid2D : private std::array<double, RowAxis::count * ColumnAxis::count>
 {
     using Base = std::array<double, RowAxis::count * ColumnAxis::count>;

@@ -10,6 +10,13 @@ using LinAlg::Vec3;
 
 namespace
 {
+template<class RowAxis, class ColumnAxis>
+concept HasGrid = requires { typename Grid2D<RowAxis, ColumnAxis>; };
+
+using OverflowRows = LinearMapping<0.0, 1.0, std::numeric_limits<std::size_t>::max() / 2 + 1>;
+using TwoColumns = LinearMapping<0.0, 1.0, 2>;
+static_assert(!HasGrid<OverflowRows, TwoColumns>);
+
 template<MappingLike RowAxis, MappingLike ColumnAxis>
 class TestGrid final : public Grid2D<RowAxis, ColumnAxis>
 {

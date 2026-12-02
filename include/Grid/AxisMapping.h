@@ -132,20 +132,14 @@ public:
 
 namespace MappingDetail
 {
-// 通过基类指针的模板推导识别轴的表示方式。
+// 通过基类指针的模板推导识别线性轴。
 template<double Start, double Step, std::size_t Count>
 constexpr std::true_type isLinear(const LinearMapping<Start, Step, Count> *) noexcept { return {}; }
-
-template<TableGeneratorLike Generator>
-constexpr std::false_type isLinear(const TableMapping<Generator> *) noexcept { return {}; }
 }
 
 template<class T>
 concept MappingLike = std::same_as<decltype(T::count), const std::size_t>
-    && std::derived_from<T, Mapping<T::count>> && std::default_initializable<T>
-    && requires(const T *axis) {
-        MappingDetail::isLinear(axis);
-    };
+    && std::derived_from<T, Mapping<T::count>> && std::default_initializable<T>;
 
 template<class T>
 concept LinearMappingLike = MappingLike<T> && requires(const T *axis) {

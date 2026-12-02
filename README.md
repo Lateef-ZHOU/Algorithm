@@ -15,9 +15,9 @@
 
 ## 静态轴映射与二维网格
 
-`AxisMapping.h` 提供线性轴、单调表和任意表映射。`Grid2D.h` 提供固定存储 `double` 的行主序定长网格，行列尺寸由两个映射确定，行列乘积须在 `std::size_t` 范围内。`Grid2D` 的构造和析构均为 `protected`，由具体网格类型公开构造并持有。网格只从左值借出只读行视图，借用不延长网格寿命，网格保持固定身份。
+`AxisMapping.h` 提供线性轴、单调表和任意表映射。`Grid2D.h` 提供固定存储 `double` 的行主序定长网格，行列尺寸由两个映射确定，行列乘积须在 `std::size_t` 范围内。`Grid2D` 的构造和析构均为 `protected`，由具体网格类型公开构造并持有。网格以 `static constexpr` 默认构造轴。网格只从左值借出只读行视图，借用不延长网格寿命，网格保持固定身份。
 
-`MappingLike` 接受可默认构造的线性轴和表轴，并要求它们公开继承对应点数的 `Mapping<Count>`。`Mapping` 的模板约束要求 `Count > 0`。静态成员 `count` 是坐标项数，合法下标为 `[0, count)`。模板参数 `Count`、成员 `count` 和 `at()` 的下标均为 `std::size_t`。插值先检查下标的有限性，在首末点及外侧直接返回 `at(0)` 或 `at(count - 1)`，区间内用 `std::lerp` 插值。`LinearMappingLike` 通过继承关系识别线性轴，也接受它的派生类型。
+`MappingLike` 要求静态点数类型为 `std::size_t`，公开继承对应点数的 `Mapping<Count>`，并可默认构造。直接派生的轴也可满足该约束。`Mapping` 的模板约束要求 `Count > 0`。静态成员 `count` 是坐标项数，合法下标为 `[0, count)`。模板参数 `Count`、成员 `count` 和 `at()` 的下标均为 `std::size_t`。插值先检查下标的有限性，在首末点及外侧直接返回 `at(0)` 或 `at(count - 1)`，区间内用 `std::lerp` 插值。`LinearMappingLike` 通过继承关系识别线性轴，也接受它的派生类型。
 
 `MonotonicMapping<Count>` 提供独立的纯虚 `indexAt()` 反查接口，`Mapping<Count>` 提供正向查值和插值。`MonotonicMappingLike` 要求轴满足 `MappingLike` 并公开继承同一点数的反查接口。调用方通过轴对象反查分数下标。
 

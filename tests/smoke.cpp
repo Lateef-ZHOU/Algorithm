@@ -96,7 +96,8 @@ static_assert(!hasMapping<0> && hasMapping<1>);
 static_assert(!TableGeneratorLike<FlatEdges<0>>);
 static_assert(TableGeneratorLike<FlatEdges<1>> && TableGeneratorLike<FlatEdges<2>>);
 static_assert(FlatAxis::count == 1 && TableMapping<FlatEdges<1>>::count == 1);
-static_assert(!MappingLike<IndependentAxis>);
+static_assert(MappingLike<IndependentAxis> && !LinearMappingLike<IndependentAxis>
+    && !MonotonicMappingLike<IndependentAxis>);
 static_assert(std::same_as<decltype(LinearAxis::count), const std::size_t>);
 static_assert(MappingLike<TableMapping<AxisEdges>>);
 static_assert(std::derived_from<MonotonicTableAxis, TableMapping<AxisEdges>>);

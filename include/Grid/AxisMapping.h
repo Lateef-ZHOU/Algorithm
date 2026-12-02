@@ -125,8 +125,8 @@ public:
         const auto it = std::ranges::lower_bound(edges, coordinate, compare);
         const auto index = it - edges.begin();
         if (*it == coordinate) return static_cast<double>(index);
-        const double lower = *(it - 1);
-        return static_cast<double>(index - 1) + (coordinate - lower) / (*it - lower);
+        const double previous = *(it - 1);
+        return static_cast<double>(index - 1) + (coordinate - previous) / (*it - previous);
     }
 };
 

@@ -17,36 +17,44 @@ struct IndependentAxis : Mapping<2>
     [[nodiscard]] constexpr double at(std::size_t i) const noexcept override { return 2.0 * static_cast<double>(i); }
 };
 
-struct AxisEdges final : TableGenerator<3>
+struct AxisEdges final : TableGenerator<AxisEdges, 3>
 {
-    [[nodiscard]] constexpr std::array<double, size> operator()() const noexcept override { return {0.0, 2.0, 8.0}; }
+    AxisEdges() = delete;
+    [[nodiscard]] static consteval std::array<double, size> makeCoordinates() noexcept { return {0.0, 2.0, 8.0}; }
 };
 
-struct DescendingEdges final : TableGenerator<3>
+struct DescendingEdges final : TableGenerator<DescendingEdges, 3>
 {
-    [[nodiscard]] constexpr std::array<double, size> operator()() const noexcept override { return {75.0, 15.0, 0.0}; }
+    [[nodiscard]] static consteval std::array<double, size> makeCoordinates() noexcept { return {75.0, 15.0, 0.0}; }
 };
 
-struct RepeatedEdges final : TableGenerator<3>
+struct RepeatedEdges final : TableGenerator<RepeatedEdges, 3>
 {
-    [[nodiscard]] constexpr std::array<double, size> operator()() const noexcept override { return {0.0, 15.0, 15.0}; }
+    [[nodiscard]] static consteval std::array<double, size> makeCoordinates() noexcept { return {0.0, 15.0, 15.0}; }
 };
 
-struct LookupValues final : TableGenerator<3>
+struct LookupValues final : TableGenerator<LookupValues, 3>
 {
-    [[nodiscard]] constexpr std::array<double, size> operator()() const noexcept override { return {5.0, 1.0, 3.0}; }
+    [[nodiscard]] static consteval std::array<double, size> makeCoordinates() noexcept { return {5.0, 1.0, 3.0}; }
 };
 
-struct FlatEdges final : TableGenerator<2>
+struct FlatEdges final : TableGenerator<FlatEdges, 2>
 {
-    [[nodiscard]] constexpr std::array<double, size> operator()() const noexcept override { return {}; }
+    [[nodiscard]] static consteval std::array<double, size> makeCoordinates() noexcept { return {}; }
+};
+
+struct MissingCoordinates final : TableGenerator<MissingCoordinates, 2> {};
+
+struct WrongCoordinateCount final : TableGenerator<WrongCoordinateCount, 2>
+{
+    [[nodiscard]] static consteval std::array<double, 3> makeCoordinates() noexcept { return {0.0, 1.0, 2.0}; }
 };
 
 template<std::size_t N>
 constexpr bool hasMapping = requires { typename Mapping<N>; };
 
 template<std::size_t N>
-constexpr bool hasTableGenerator = requires { typename TableGenerator<N>; };
+constexpr bool hasTableGenerator = requires { typename TableGenerator<FlatEdges, N>; };
 
 using LinearAxis = LinearMapping<0.0, 2.0, 2>;
 using WideLinearAxis = LinearMapping<0.0, 1.0, std::numeric_limits<std::size_t>::max()>;
@@ -65,8 +73,10 @@ static_assert(ValueObject<IndependentAxis>);
 static_assert(ValueObject<LookupWithIndexAt>);
 static_assert(ValueObject<AxisEdges> && ValueObject<DescendingEdges>
     && ValueObject<RepeatedEdges> && ValueObject<LookupValues> && ValueObject<FlatEdges>);
-static_assert(TableGeneratorLike<AxisEdges>);
-static_assert(!TableGeneratorLike<TableGenerator<3>>);
+static_assert(ValueObject<MissingCoordinates> && ValueObject<WrongCoordinateCount>);
+static_assert(TableGeneratorLike<AxisEdges> && !std::default_initializable<AxisEdges>);
+static_assert(!TableGeneratorLike<MissingCoordinates> && !TableGeneratorLike<WrongCoordinateCount>);
+static_assert(!TableGeneratorLike<TableGenerator<AxisEdges, 3>>);
 static_assert(!TableGeneratorLike<std::array<double, 3>>);
 static_assert(!hasMapping<0> && hasMapping<1>);
 static_assert(!hasTableGenerator<0> && !hasTableGenerator<1> && hasTableGenerator<2>);

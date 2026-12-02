@@ -80,31 +80,25 @@ struct LinearMapping : public MonotonicMapping<Count>
     }
 };
 
-// 表至少包含一个数据点的坐标和覆盖终点。
-template<std::size_t N>
+// 每种具体生成器共享一份坐标表，末项是覆盖终点。
+template<class Derived, std::size_t N>
     requires (N >= 2)
 struct TableGenerator
 {
     static constexpr std::size_t size = N;
-
-    virtual constexpr ~TableGenerator() = default;
-    [[nodiscard]] virtual constexpr std::array<double, N> operator()() const = 0;
-
-    // 每种具体生成器共用一份坐标表，末项是覆盖终点。
-    template<std::derived_from<TableGenerator> Concrete>
-        requires std::default_initializable<Concrete>
-    static constexpr auto coordinates =
-        static_cast<const TableGenerator &>(Concrete{})();
+    static constexpr std::array<double, N> coordinates = Derived::makeCoordinates();
 };
 
 template<class G>
-concept TableGeneratorLike = std::derived_from<G, TableGenerator<G::size>>
-    && std::default_initializable<G>;
+concept TableGeneratorLike = std::derived_from<G, TableGenerator<G, G::size>>
+    && requires {
+        { G::makeCoordinates() } -> std::same_as<std::array<double, G::size>>;
+    };
 
 template<TableGeneratorLike Generator, template<std::size_t> class AxisBase = Mapping>
 struct NonLinearMappingBase : public AxisBase<Generator::size - 1>
 {
-    static constexpr const auto &edges = TableGenerator<Generator::size>::template coordinates<Generator>;
+    static constexpr const auto &edges = Generator::coordinates;
     [[nodiscard]] constexpr double at(std::size_t index) const noexcept override { return edges[index]; }
 };
 
@@ -176,16 +170,15 @@ concept MonotonicMappingLike = MappingLike<T> && std::derived_from<T, MonotonicM
 
 static_assert(std::is_abstract_v<Mapping<1>> && std::has_virtual_destructor_v<Mapping<1>>);
 static_assert(std::is_abstract_v<MonotonicMapping<1>> && std::has_virtual_destructor_v<MonotonicMapping<1>>);
-static_assert(std::is_abstract_v<TableGenerator<2>> && std::has_virtual_destructor_v<TableGenerator<2>>);
 static_assert(ValueObject<LinearMapping<0.0, 1.0, 1>>);
 
 namespace MappingDetail
 {
-struct PolicyEdges final : TableGenerator<2>
+struct PolicyEdges final : TableGenerator<PolicyEdges, 2>
 {
-    [[nodiscard]] constexpr std::array<double, size> operator()() const noexcept override { return {0.0, 1.0}; }
+    [[nodiscard]] static consteval std::array<double, size> makeCoordinates() noexcept { return {0.0, 1.0}; }
 };
-static_assert(ValueObject<PolicyEdges>
+static_assert(ValueObject<TableGenerator<PolicyEdges, 2>> && ValueObject<PolicyEdges>
     && ValueObject<NonLinearMappingBase<PolicyEdges>>
     && ValueObject<NonLinearMapping<PolicyEdges>> && ValueObject<TableMapping<PolicyEdges>>);
 }

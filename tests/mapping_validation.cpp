@@ -4,9 +4,9 @@
 #include "Grid/AxisMapping.h"
 
 template<double... Values>
-struct ProbeEdges final : TableGenerator<sizeof...(Values)>
+struct ProbeEdges final : TableGenerator<ProbeEdges<Values...>, sizeof...(Values)>
 {
-    [[nodiscard]] constexpr std::array<double, sizeof...(Values)> operator()() const noexcept override
+    [[nodiscard]] static consteval std::array<double, sizeof...(Values)> makeCoordinates() noexcept
     {
         return {Values...};
     }

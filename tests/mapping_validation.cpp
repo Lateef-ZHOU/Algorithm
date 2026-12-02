@@ -1,12 +1,14 @@
 #include <array>
+#include <cstddef>
 #include <limits>
 
 #include "Grid/AxisMapping.h"
 
 template<double... Values>
-struct ProbeEdges final : TableGenerator<ProbeEdges<Values...>, sizeof...(Values)>
+struct ProbeEdges final
 {
-    [[nodiscard]] static consteval std::array<double, sizeof...(Values)> makeCoordinates() noexcept
+    static constexpr std::size_t size = sizeof...(Values);
+    [[nodiscard]] static consteval std::array<double, size> makeCoordinates() noexcept
     {
         return {Values...};
     }

@@ -23,7 +23,7 @@
 
 `LinearMapping` 直接传点数给基类，用起点和步长表达线性轴。零步长直接返回下标 0。非零步长的反查以可排序的坐标为输入，按步长换算后用 `std::clamp` 将下标限制在 `[0, count]`。
 
-表轴接收公开继承 `TableGenerator<Derived, N>` 的具体生成器类型。`Derived` 是生成器自身，`N >= 2`。具体类型用静态 `makeCoordinates()` 提供 `std::array<double, N>`，基类在编译期保存一份，普通表和单调表的 `edges` 都直接引用它。`TableGeneratorLike` 检查继承关系和生成函数的返回类型。映射用 `N - 1` 作为点数，末项为覆盖终点。`NonLinearMapping` 在编译期先校验坐标有限性，再按首尾选择比较器，供单调校验、越界判断和二分共用。反查的非有限输入返回 NaN，平轴的有限输入返回 0。其余表按轴向处理越界，命中重复坐标时返回首次出现的下标。`TableMapping` 允许任意逐点值，提供正向查值和插值。
+`TableGeneratorLike` 要求具体生成器声明静态坐标项数 `size`，类型为 `std::size_t` 且至少为 2，并提供返回 `std::array<double, size>` 的静态 `makeCoordinates()`。表轴在编译期按生成器类型存一份坐标表，普通表和单调表的 `edges` 都引用它。映射用 `size - 1` 作为点数，末项为覆盖终点。`NonLinearMapping` 在编译期先校验坐标有限性，再按首尾选择比较器，供单调校验、越界判断和二分共用。反查的非有限输入返回 NaN，平轴的有限输入返回 0。其余表按轴向处理越界，命中重复坐标时返回首次出现的下标。`TableMapping` 允许任意逐点值，提供正向查值和插值。
 
 `Array1D.h` 提供同样由静态轴确定大小的一维数组。`shareValues()` 返回底层定长数组的只读共享指针，与原帧共用控制块。
 

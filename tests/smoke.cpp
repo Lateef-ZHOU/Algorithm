@@ -17,51 +17,58 @@ struct IndependentAxis : Mapping<2>
     [[nodiscard]] constexpr double at(std::size_t i) const noexcept override { return 2.0 * static_cast<double>(i); }
 };
 
-struct AxisEdges final : TableGenerator<AxisEdges, 3>
+struct AxisEdges final
 {
     AxisEdges() = delete;
+    static constexpr std::size_t size = 3;
     [[nodiscard]] static consteval std::array<double, size> makeCoordinates() noexcept { return {0.0, 2.0, 8.0}; }
 };
 
-struct DescendingEdges final : TableGenerator<DescendingEdges, 3>
+struct DescendingEdges final
 {
+    static constexpr std::size_t size = 3;
     [[nodiscard]] static consteval std::array<double, size> makeCoordinates() noexcept { return {75.0, 15.0, 0.0}; }
 };
 
-struct RepeatedEdges final : TableGenerator<RepeatedEdges, 3>
+struct RepeatedEdges final
 {
+    static constexpr std::size_t size = 3;
     [[nodiscard]] static consteval std::array<double, size> makeCoordinates() noexcept { return {0.0, 15.0, 15.0}; }
 };
 
-struct LookupValues final : TableGenerator<LookupValues, 3>
+struct LookupValues final
 {
+    static constexpr std::size_t size = 3;
     [[nodiscard]] static consteval std::array<double, size> makeCoordinates() noexcept { return {5.0, 1.0, 3.0}; }
 };
 
-struct FlatEdges final : TableGenerator<FlatEdges, 2>
+template<std::size_t N>
+struct FlatEdges final
 {
+    static constexpr std::size_t size = N;
     [[nodiscard]] static consteval std::array<double, size> makeCoordinates() noexcept { return {}; }
 };
 
-struct MissingCoordinates final : TableGenerator<MissingCoordinates, 2> {};
-
-struct WrongCoordinateCount final : TableGenerator<WrongCoordinateCount, 2>
+struct MissingCoordinates final
 {
+    static constexpr std::size_t size = 2;
+};
+
+struct WrongCoordinateCount final
+{
+    static constexpr std::size_t size = 2;
     [[nodiscard]] static consteval std::array<double, 3> makeCoordinates() noexcept { return {0.0, 1.0, 2.0}; }
 };
 
 template<std::size_t N>
 constexpr bool hasMapping = requires { typename Mapping<N>; };
 
-template<std::size_t N>
-constexpr bool hasTableGenerator = requires { typename TableGenerator<FlatEdges, N>; };
-
 using LinearAxis = LinearMapping<0.0, 2.0, 2>;
 using WideLinearAxis = LinearMapping<0.0, 1.0, std::numeric_limits<std::size_t>::max()>;
 using NonLinearAxis = NonLinearMapping<AxisEdges>;
 using DescendingAxis = NonLinearMapping<DescendingEdges>;
 using RepeatedTailAxis = NonLinearMapping<RepeatedEdges>;
-using FlatAxis = NonLinearMapping<FlatEdges>;
+using FlatAxis = NonLinearMapping<FlatEdges<2>>;
 using LookupAxis = TableMapping<LookupValues>;
 
 struct LookupWithIndexAt : NonLinearMappingBase<LookupValues>
@@ -72,15 +79,15 @@ struct LookupWithIndexAt : NonLinearMappingBase<LookupValues>
 static_assert(ValueObject<IndependentAxis>);
 static_assert(ValueObject<LookupWithIndexAt>);
 static_assert(ValueObject<AxisEdges> && ValueObject<DescendingEdges>
-    && ValueObject<RepeatedEdges> && ValueObject<LookupValues> && ValueObject<FlatEdges>);
+    && ValueObject<RepeatedEdges> && ValueObject<LookupValues> && ValueObject<FlatEdges<2>>);
 static_assert(ValueObject<MissingCoordinates> && ValueObject<WrongCoordinateCount>);
 static_assert(TableGeneratorLike<AxisEdges> && !std::default_initializable<AxisEdges>);
 static_assert(!TableGeneratorLike<MissingCoordinates> && !TableGeneratorLike<WrongCoordinateCount>);
-static_assert(!TableGeneratorLike<TableGenerator<AxisEdges, 3>>);
 static_assert(!TableGeneratorLike<std::array<double, 3>>);
 static_assert(!hasMapping<0> && hasMapping<1>);
-static_assert(!hasTableGenerator<0> && !hasTableGenerator<1> && hasTableGenerator<2>);
-static_assert(FlatAxis::count == 1 && TableMapping<FlatEdges>::count == 1);
+static_assert(!TableGeneratorLike<FlatEdges<0>> && !TableGeneratorLike<FlatEdges<1>>);
+static_assert(TableGeneratorLike<FlatEdges<2>>);
+static_assert(FlatAxis::count == 1 && TableMapping<FlatEdges<2>>::count == 1);
 static_assert(!MappingLike<IndependentAxis>);
 static_assert(std::same_as<decltype(LinearAxis::count), const std::size_t>);
 static_assert(std::is_abstract_v<NonLinearMappingBase<AxisEdges, MonotonicMapping>>);

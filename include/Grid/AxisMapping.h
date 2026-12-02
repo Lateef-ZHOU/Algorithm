@@ -51,16 +51,18 @@ public:
 };
 
 template<std::size_t Count>
-class MonotonicMapping : public Mapping<Count>
+    requires (Count > 0)
+class MonotonicMapping
 {
 public:
+    virtual constexpr ~MonotonicMapping() = default;
     [[nodiscard]] virtual constexpr double indexAt(double coordinate) const noexcept = 0;
 };
 
 // 线性映射：起点、步长、点数是静态模板值。步长是权威值——用覆盖终点反推步长要做除法，
 // 既有舍入也说不清末点边界归谁；覆盖终点由乘加导出，是末点的右边界（不含在点内）。
 template<double Start, double Step, std::size_t Count>
-struct LinearMapping : public MonotonicMapping<Count>
+struct LinearMapping : public Mapping<Count>, public MonotonicMapping<Count>
 {
     static_assert(MappingDetail::finite(Start) && MappingDetail::finite(Step),
                   "轴起点与步长须有限");
@@ -87,26 +89,21 @@ concept TableGeneratorLike = std::same_as<decltype(G::size), const std::size_t>
         requires (G::size >= 2);
     };
 
-namespace MappingDetail
-{
-// 普通表和单调表按生成器共用坐标，末项是覆盖终点。
+// 表映射共用坐标和正向查值，末项是覆盖终点。
 template<TableGeneratorLike Generator>
-inline constexpr auto coordinates = Generator::makeCoordinates();
-}
-
-template<TableGeneratorLike Generator, template<std::size_t> class AxisBase = Mapping>
-struct NonLinearMappingBase : public AxisBase<Generator::size - 1>
+struct NonLinearMappingBase : public Mapping<Generator::size - 1>
 {
-    static constexpr const auto &edges = MappingDetail::coordinates<Generator>;
+    static constexpr auto edges = Generator::makeCoordinates();
     [[nodiscard]] constexpr double at(std::size_t index) const noexcept override { return edges[index]; }
 };
 
 // 单调非线性映射在编译期校验表，并提供反查。
 template<TableGeneratorLike Generator>
-struct NonLinearMapping : public NonLinearMappingBase<Generator, MonotonicMapping>
+struct NonLinearMapping : public NonLinearMappingBase<Generator>,
+                          public MonotonicMapping<NonLinearMappingBase<Generator>::count>
 {
 private:
-    using Base = NonLinearMappingBase<Generator, MonotonicMapping>;
+    using Base = NonLinearMappingBase<Generator>;
     static constexpr bool finiteEdges = std::ranges::all_of(Base::edges, MappingDetail::finite);
     static constexpr auto compare = std::conditional_t<
         (finiteEdges && Base::edges.front() > Base::edges.back()), std::greater<>, std::less<>>{};
@@ -148,8 +145,8 @@ namespace MappingDetail
 template<double Start, double Step, std::size_t Count>
 constexpr std::true_type isLinear(const LinearMapping<Start, Step, Count> *) noexcept { return {}; }
 
-template<TableGeneratorLike Generator, template<std::size_t> class AxisBase>
-constexpr std::false_type isLinear(const NonLinearMappingBase<Generator, AxisBase> *) noexcept { return {}; }
+template<TableGeneratorLike Generator>
+constexpr std::false_type isLinear(const NonLinearMappingBase<Generator> *) noexcept { return {}; }
 }
 
 template<class T>

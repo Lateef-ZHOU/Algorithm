@@ -90,9 +90,12 @@ static_assert(TableGeneratorLike<FlatEdges<2>>);
 static_assert(FlatAxis::count == 1 && TableMapping<FlatEdges<2>>::count == 1);
 static_assert(!MappingLike<IndependentAxis>);
 static_assert(std::same_as<decltype(LinearAxis::count), const std::size_t>);
-static_assert(std::is_abstract_v<NonLinearMappingBase<AxisEdges, MonotonicMapping>>);
-static_assert(std::derived_from<NonLinearAxis, NonLinearMappingBase<AxisEdges, MonotonicMapping>>);
+static_assert(MappingLike<NonLinearMappingBase<AxisEdges>>);
+static_assert(std::derived_from<NonLinearAxis, NonLinearMappingBase<AxisEdges>>
+    && std::derived_from<TableMapping<AxisEdges>, NonLinearMappingBase<AxisEdges>>);
 static_assert(std::derived_from<LookupAxis, NonLinearMappingBase<LookupValues>>);
+static_assert(std::same_as<decltype(NonLinearMappingBase<AxisEdges>::edges),
+    const std::array<double, AxisEdges::size>>);
 static_assert(std::equal_to<>{}(&NonLinearAxis::edges, &TableMapping<AxisEdges>::edges));
 static_assert(LinearMappingLike<LinearAxis> && !LinearMappingLike<NonLinearAxis> && !LinearMappingLike<LookupAxis>);
 static_assert(MonotonicMappingLike<LinearAxis> && MonotonicMappingLike<NonLinearAxis>);

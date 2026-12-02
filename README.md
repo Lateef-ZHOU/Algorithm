@@ -19,11 +19,11 @@
 
 `MappingLike` 接受可默认构造的线性轴和表轴，并要求它们公开继承对应点数的 `Mapping<Count>`。`Mapping` 的模板约束要求 `Count > 0`。模板参数 `Count`、静态成员 `count` 和 `at()` 的下标均为 `std::size_t`。插值先检查下标的有限性，在起点及以下直接返回 `at(0)`，在覆盖终点及以上直接返回 `at(count)`，区间内用 `std::lerp` 插值。`LinearMappingLike` 通过继承关系识别线性轴，也接受它的派生类型。
 
-`MonotonicMapping<Count>` 继承 `Mapping<Count>`，用纯虚 `indexAt()` 要求单调轴实现反查。`MonotonicMappingLike` 要求轴满足 `MappingLike` 并公开继承对应点数的单调基类。调用方通过轴对象反查分数下标。
+`MonotonicMapping<Count>` 提供独立的纯虚 `indexAt()` 反查接口，`Mapping<Count>` 提供正向查值和插值。`MonotonicMappingLike` 要求轴满足 `MappingLike` 并公开继承同一点数的反查接口。调用方通过轴对象反查分数下标。
 
 `LinearMapping` 直接传点数给基类，用起点和步长表达线性轴。零步长直接返回下标 0。非零步长的反查以可排序的坐标为输入，按步长换算后用 `std::clamp` 将下标限制在 `[0, count]`。
 
-`TableGeneratorLike` 要求具体生成器声明静态坐标项数 `size`，类型为 `std::size_t` 且至少为 2，并提供返回 `std::array<double, size>` 的静态 `makeCoordinates()`。表轴在编译期按生成器类型存一份坐标表，普通表和单调表的 `edges` 都引用它。映射用 `size - 1` 作为点数，末项为覆盖终点。`NonLinearMapping` 在编译期先校验坐标有限性，再按首尾选择比较器，供单调校验、越界判断和二分共用。反查的非有限输入返回 NaN，平轴的有限输入返回 0。其余表按轴向处理越界，命中重复坐标时返回首次出现的下标。`TableMapping` 允许任意逐点值，提供正向查值和插值。
+`TableGeneratorLike` 要求具体生成器声明静态坐标项数 `size`，类型为 `std::size_t` 且至少为 2，并提供返回 `std::array<double, size>` 的静态 `makeCoordinates()`。`NonLinearMappingBase<Generator>` 在编译期直接生成并保存坐标表。普通表和单调表继承同一个表基类，共用 `edges` 和 `at()`。映射用 `size - 1` 作为点数，末项为覆盖终点。`NonLinearMapping` 校验基类坐标有限且单调并实现反查。反查的非有限输入返回 NaN，平轴的有限输入返回 0。其余表按轴向处理越界，命中重复坐标时返回首次出现的下标。`TableMapping` 允许任意逐点值，提供正向查值和插值。
 
 `Array1D.h` 提供同样由静态轴确定大小的一维数组。`shareValues()` 返回底层定长数组的只读共享指针，与原帧共用控制块。
 

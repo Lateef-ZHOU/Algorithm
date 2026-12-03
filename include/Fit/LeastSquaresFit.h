@@ -109,19 +109,15 @@ protected:
             }
 
             auto candidate = ranges;
-            bool valid = true;
-            for (std::size_t i = 0; i < N; ++i) {
-                if (!candidate[i].applyDelta((*delta)(i, 0))) {
-                    valid = false;
-                    break;
-                }
-            }
+            std::size_t i = 0;
+            while (i < N && candidate[i].applyDelta((*delta)(i, 0)))
+                ++i;
 
-            if (valid) {
+            if (i == N) {
                 const double nextSse = LinAlg::norm2(observed - predict(candidate));
                 if (nextSse < sse) {
-                    for (std::size_t i = 0; i < N; ++i)
-                        ranges[i].setValue(candidate[i]);
+                    for (std::size_t index = 0; index < N; ++index)
+                        ranges[index].setValue(candidate[index]);
                     const double improvement = (sse - nextSse) / (sse + 1e-30);
                     sse = nextSse;
                     lambda *= 0.1;

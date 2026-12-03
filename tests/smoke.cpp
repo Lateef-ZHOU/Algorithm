@@ -425,5 +425,15 @@ int main()
         && rectangularProduct[0][2] == 50 && rectangularProduct[0][3] == 56
         && rectangularProduct[1][0] == 83 && rectangularProduct[1][1] == 98
         && rectangularProduct[1][2] == 113 && rectangularProduct[1][3] == 128);
+
+    constexpr LinAlg::SquareMatrix<3> square{{{{0, 2, 1}, {2, 1, 0}, {1, 1, 1}}}};
+    static_assert(std::is_convertible_v<const LinAlg::SquareMatrix<3> *, const LinAlg::Matrix<3, 3> *>);
+    static_assert(square.determinant() == -3 && square.cofactor(0, 0) == 1
+        && square.cofactor(0, 1) == -2 && square.cofactor(1, 0) == -1);
+    constexpr LinAlg::SquareMatrix<1> oneByOne{{{{7}}}};
+    static_assert(oneByOne.determinant() == 7 && oneByOne.cofactor(0, 0) == 1);
+    constexpr LinAlg::SquareMatrix<2> singularSquare{{{{1, 2}, {2, 4}}}};
+    constexpr LinAlg::SquareMatrix<2> tinyPivot{{{{1e-16, 0}, {0, 1}}}};
+    static_assert(singularSquare.determinant() == 0 && tinyPivot.determinant() == 1e-16);
     return 0;
 }

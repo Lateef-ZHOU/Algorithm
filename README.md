@@ -9,6 +9,8 @@
 
 `Math/Matrix.h` 提供 `LinAlg::Matrix<Row, Col>`，以单个 `std::array<double, Row * Col>` 按行主序存储。编译期要求行列数均为正。矩阵默认初始化为零，可按行构造。左值矩阵的 `[row]` 借出该行的定长 `span`，通过 `[row][col]` 访问元素。同尺寸矩阵可逐元素加减，`matrix * scalar` 可数乘，结果均为 `Matrix<Row, Col>`。`matrix / scalar` 返回 `std::optional<Matrix<Row, Col>>`，除数绝对值小于 `1e-12` 时返回 `std::nullopt`。`Matrix<Row, Col>` 可乘 `Matrix<Col, RightCol>`，返回 `Matrix<Row, RightCol>`。`Math/LinearSystem.h` 的 `LinAlg::solve()` 按值接收 `Matrix<N, N + 1>`，最后一列为右端项。求解使用选主元的高斯消元，主元非有限或绝对值小于 `1e-15`、回代结果非有限时返回 `std::nullopt`。
 
+`LinAlg::SquareMatrix<N>` 继承 `Matrix<N, N>`，提供 `determinant()` 和 `cofactor(row, col)`。行列式用选主元消元计算，零主元时返回零。代数余子式取删去指定行和列后的行列式，并乘以 `(-1)^(row + col)`。行列下标从零开始，`1×1` 方阵的代数余子式为 `1`。
+
 ## 通用最小二乘拟合
 
 `LeastSquaresFit<N, SampleCount>` 提供 Levenberg–Marquardt 迭代。`N` 为参数个数，`SampleCount` 为编译期确定的观测点数。每个 `ParameterRange` 按下界、初值和上界构造，持有固定上下界和一个可更新的值。构造时校验区间并钳住初值，可用无穷表示无界。非法上下界抛出 `std::invalid_argument`，钳位后仍非有限的初值抛出 `std::domain_error`。拟合在按值传入的 `ParameterRanges` 上迭代，通过 `setValue()` 钳位并试写候选值。整组候选的误差改善后保留新值，拒绝候选时恢复旧值。拟合返回该 `const ParameterRanges`，目标序列以定长 `std::span` 在同步拟合期间借用，`x` 为零基采样下标。

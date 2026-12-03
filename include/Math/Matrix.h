@@ -1,5 +1,6 @@
 #pragma once
 #include "ObjectPolicy.h"
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -9,7 +10,7 @@
 // ============================================================
 // LinAlg — 线性代数原语（零几何 / 坐标系 / 角度语义）
 //
-// 定长矩阵存储、加减、矩阵乘法和标量乘除，以及 Vec3 / Mat3 的向量、矩阵运算。
+// 定长矩阵运算、方阵的行列式和代数余子式，以及 Vec3 / Mat3 的向量、矩阵运算。
 // 这是能搬去任何项目的**通用设施**，故命名空间叫 LinAlg（线性代数），不挂"几何"招牌——
 // 几何 / 旋转是线代的一个应用，反过来拿应用命名底座是错位。凡是"知道矩阵是旋转"的东西
 // （指数映射、最近旋转、旋转对数、角 ↔ 朝向的约定）都在 SO3.h：本文件管裸矩阵，那个管旋转。
@@ -102,6 +103,73 @@ namespace LinAlg
                 }
             }
             return result;
+        }
+    };
+
+    template<std::size_t N>
+        requires (N > 0)
+    class SquareMatrix : public Matrix<N, N>
+    {
+        using Base = Matrix<N, N>;
+
+    public:
+        using Base::Base;
+
+        [[nodiscard]] constexpr double determinant() const noexcept
+        {
+            SquareMatrix upper = *this;
+            double result = 1.0;
+            for (std::size_t col = 0; col < N; ++col) {
+                std::size_t pivot = col;
+                double largest = 0.0;
+                for (std::size_t row = col; row < N; ++row) {
+                    const double value = upper[row][col];
+                    const double magnitude = value < 0.0 ? -value : value;
+                    if (magnitude > largest) {
+                        pivot = row;
+                        largest = magnitude;
+                    }
+                }
+                if (largest == 0.0)
+                    return 0.0;
+
+                if (pivot != col) {
+                    std::ranges::swap_ranges(upper[pivot], upper[col]);
+                    result = -result;
+                }
+
+                const auto pivotRow = upper[col];
+                const double diagonal = pivotRow[col];
+                result *= diagonal;
+                for (std::size_t row = col + 1; row < N; ++row) {
+                    auto current = upper[row];
+                    const double factor = current[col] / diagonal;
+                    for (std::size_t k = col + 1; k < N; ++k)
+                        current[k] -= factor * pivotRow[k];
+                }
+            }
+            return result;
+        }
+
+        // row 和 col 使用零基下标，且须在方阵范围内。
+        [[nodiscard]] constexpr double cofactor(std::size_t row, std::size_t col) const noexcept
+        {
+            if constexpr (N == 1) {
+                return 1.0;
+            } else {
+                SquareMatrix<N - 1> minor;
+                for (std::size_t minorRow = 0; minorRow < N - 1; ++minorRow) {
+                    const std::size_t sourceRow = minorRow < row ? minorRow : minorRow + 1;
+                    const auto source = (*this)[sourceRow];
+                    auto target = minor[minorRow];
+                    for (std::size_t minorCol = 0; minorCol < N - 1; ++minorCol) {
+                        const std::size_t sourceCol = minorCol < col ? minorCol : minorCol + 1;
+                        target[minorCol] = source[sourceCol];
+                    }
+                }
+                const double value = minor.determinant();
+                return (row + col) % 2 == 0 ? value : -value;
+            }
         }
     };
 
@@ -250,5 +318,6 @@ namespace LinAlg
 } // namespace LinAlg
 
 static_assert(ValueObject<LinAlg::Matrix<2, 3>>);
+static_assert(ValueObject<LinAlg::SquareMatrix<2>>);
 static_assert(ValueObject<LinAlg::Vec3>);
 static_assert(ValueObject<LinAlg::Mat3>);

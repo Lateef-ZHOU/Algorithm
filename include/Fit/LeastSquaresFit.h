@@ -23,8 +23,36 @@ class LeastSquaresFit
 protected:
     using Parameters = std::array<double, N>;
 
-    // 各参数按下界、初值、上界排列，在一次拟合中只读。
-    using ParameterRanges = std::array<LinAlg::Vec3, N>;
+    class ParameterRange final : private LinAlg::Vec3
+    {
+    public:
+        constexpr ParameterRange() noexcept = default;
+        ParameterRange(double lower, double initial, double upper)
+            : LinAlg::Vec3(lower, checkedInitial(lower, initial, upper), upper) {}
+
+        [[nodiscard]] constexpr double initial() const noexcept { return y(); }
+
+        [[nodiscard]] double clamp(double value) const noexcept
+        {
+            return clampToBounds(value, x(), z());
+        }
+
+    private:
+        [[nodiscard]] static double checkedInitial(double lower, double initial, double upper)
+        {
+            constexpr double infinity = std::numeric_limits<double>::infinity();
+            if (!(lower <= upper) || lower == infinity || upper == -infinity)
+                throw std::invalid_argument("Invalid least-squares parameter bounds");
+            return clampToBounds(initial, lower, upper);
+        }
+
+        [[nodiscard]] static double clampToBounds(double value, double lower, double upper) noexcept
+        {
+            return std::isnan(value) ? value : std::clamp(value, lower, upper);
+        }
+    };
+
+    using ParameterRanges = std::array<ParameterRange, N>;
 
     struct Evaluation
     {
@@ -32,6 +60,7 @@ protected:
         Parameters gradient;
     };
 
+    static_assert(ValueObject<ParameterRange>);
     static_assert(ValueObject<Evaluation>);
 
     LeastSquaresFit() = default;
@@ -46,21 +75,17 @@ protected:
         return evaluate(x, params).value;
     }
 
-    // x 为零基采样下标。初值和候选参数都先投影到同一组闭区间，再交给模型。
+    // x 为零基采样下标。范围对象提供已钳位的初值，候选参数求值前使用同一组闭区间。
     [[nodiscard]] Parameters fit(const std::span<const double> &y, const ParameterRanges &ranges,
                                  int maxIter = 50, double tol = 1e-6) const
     {
-        constexpr double infinity = std::numeric_limits<double>::infinity();
         Parameters params{};
+        bool finite = true;
         for (std::size_t j = 0; j < N; ++j) {
-            const auto &range = ranges[j];
-            const double lower = range.x();
-            const double upper = range.z();
-            if (!(lower <= upper) || lower == infinity || upper == -infinity)
-                throw std::invalid_argument("Invalid least-squares parameter bounds");
-            params[j] = range.y();
+            params[j] = ranges[j].initial();
+            finite = std::isfinite(params[j]) && finite;
         }
-        if (!project(params, ranges) || y.size() < N || maxIter <= 0)
+        if (!finite || y.size() < N || maxIter <= 0)
             return params;
 
         double lambda = 1e-3;
@@ -101,8 +126,7 @@ private:
     {
         bool finite = true;
         for (std::size_t j = 0; j < N; ++j) {
-            if (!std::isnan(params[j]))
-                params[j] = std::clamp(params[j], ranges[j].x(), ranges[j].z());
+            params[j] = ranges[j].clamp(params[j]);
             finite = std::isfinite(params[j]) && finite;
         }
         return finite;

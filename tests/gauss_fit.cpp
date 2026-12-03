@@ -5,6 +5,8 @@
 #include <iostream>
 #include <limits>
 #include <span>
+#include <stdexcept>
+#include <type_traits>
 #include <vector>
 #include "GaussianFit.h"
 
@@ -31,6 +33,8 @@ class BoundedConstantFit final : public LeastSquaresFit<1>
     mutable std::size_t combinedCalls_ = 0;
 
 public:
+    using LeastSquaresFit<1>::ParameterRange;
+
     BoundedConstantFit(const std::span<const double> &y, double initial, int maxIter = 50)
         : params(fit(y, {{{lower, initial, upper}}}, maxIter)) {}
 
@@ -67,6 +71,7 @@ private:
 
 static_assert(StationaryObject<LineFit>);
 static_assert(StationaryObject<BoundedConstantFit>);
+static_assert(!std::is_convertible_v<BoundedConstantFit::ParameterRange &, LinAlg::Vec3 &>);
 
 int main()
 {
@@ -117,5 +122,15 @@ int main()
     const BoundedConstantFit oneIteration(boundedSamples, -10.0, 1);
     if (oneIteration.params[0] != 2.0 || !oneIteration.hasCallCounts(2 * boundedSamples.size(), boundedSamples.size()))
         return 8;
+
+    using Range = BoundedConstantFit::ParameterRange;
+    if (Range{-1.0, -10.0, 2.0}.initial() != -1.0 || Range{-1.0, 10.0, 2.0}.initial() != 2.0)
+        return 9;
+    try {
+        (void)Range{2.0, 0.0, -1.0};
+        return 10;
+    } catch (const std::invalid_argument &) {
+        // 反序上下界在构造时拒绝。
+    }
     return 0;
 }

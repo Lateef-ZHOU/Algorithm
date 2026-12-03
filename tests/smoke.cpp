@@ -6,7 +6,6 @@
 #include <optional>
 #include <type_traits>
 #include "AxisMapping.h"
-#include "Math/LinearSystem.h"
 #include "Matrix.h"
 #include "ObjectPolicy.h"
 #include "SO3.h"

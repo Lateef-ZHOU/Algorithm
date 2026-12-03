@@ -8,7 +8,6 @@
 #include <stdexcept>
 #include <type_traits>
 
-#include "Math/LinearSystem.h"
 #include "Math/Matrix.h"
 #include "ObjectPolicy.h"
 

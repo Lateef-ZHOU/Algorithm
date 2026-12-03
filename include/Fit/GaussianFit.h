@@ -35,18 +35,20 @@ private:
         return std::exp(-0.5 * dx * dx);
     }
 
-    [[nodiscard]] double valueAt(double x, const Parameters &coefficients) const noexcept override
+    [[nodiscard]] double valueAt(double x, const ParameterRanges &ranges) const noexcept override
     {
-        const auto &[A, x0, w, d] = coefficients;
-        return A * gaussianKernel((x - x0) / w) + d;
+        const auto &[A, x0, w, d] = ranges;
+        return A.value() * gaussianKernel((x - x0.value()) / w.value()) + d.value();
     }
 
-    [[nodiscard]] Evaluation evaluate(double x, const Parameters &coefficients) const noexcept override
+    [[nodiscard]] Evaluation evaluate(double x, const ParameterRanges &ranges) const noexcept override
     {
-        const auto &[A, x0, w, d] = coefficients;
-        const double dx = (x - x0) / w;
+        const auto &[A, x0, w, d] = ranges;
+        const double width = w.value();
+        const double dx = (x - x0.value()) / width;
         const double expv = gaussianKernel(dx);
-        return {A * expv + d, {expv, A * expv * dx / w, A * expv * dx * dx / w, 1.0}};
+        const double signal = A.value() * expv;
+        return {signal + d.value(), {expv, signal * dx / width, signal * dx * dx / width, 1.0}};
     }
 
     template<std::size_t SampleCount>
@@ -64,7 +66,7 @@ private:
                 {-infinity, d, infinity}
             }};
             const auto result = fit(y, ranges, maxIter, tol);
-            return {result[0], result[1], result[2], result[3]};
+            return {result[0].value(), result[1].value(), result[2].value(), result[3].value()};
         } catch (const std::domain_error &) {
             // 预分析得到非有限初值时直接交回估计结果。
             return initial;

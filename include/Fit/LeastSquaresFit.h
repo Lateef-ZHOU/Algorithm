@@ -75,78 +75,76 @@ protected:
     virtual ~LeastSquaresFit() = default;
     DISABLE_COPY_MOVE(LeastSquaresFit)
 
-    [[nodiscard]] virtual Evaluation evaluate(double x, const Parameters &params) const = 0;
+    [[nodiscard]] virtual Evaluation evaluate(double x, const ParameterRanges &params) const = 0;
 
     // 只比较误差时用此入口，模型可覆写以省去偏导计算。
-    [[nodiscard]] virtual double valueAt(double x, const Parameters &params) const
+    [[nodiscard]] virtual double valueAt(double x, const ParameterRanges &params) const
     {
         return evaluate(x, params).value;
     }
 
-    // x 为零基采样下标。范围对象提供已钳位的初值，候选参数求值前使用同一组闭区间。
-    [[nodiscard]] Parameters fit(const std::span<const double> &y, const ParameterRanges &ranges,
-                                 int maxIter = 50, double tol = 1e-6) const
+    // x 为零基采样下标。直接在范围副本上迭代，候选被拒绝时恢复上一组值。
+    [[nodiscard]] const ParameterRanges fit(const std::span<const double> &y, const ParameterRanges &ranges,
+                                            int maxIter = 50, double tol = 1e-6) const
     {
         return fit<std::dynamic_extent>(y, ranges, maxIter, tol);
     }
 
     template<std::size_t SampleCount>
-    [[nodiscard]] Parameters fit(std::span<const double, SampleCount> y, ParameterRanges ranges,
-                                 int maxIter = 50, double tol = 1e-6) const
+    [[nodiscard]] const ParameterRanges fit(std::span<const double, SampleCount> y, ParameterRanges ranges,
+                                            int maxIter = 50, double tol = 1e-6) const
     {
-        Parameters params{};
-        for (std::size_t j = 0; j < N; ++j)
-            params[j] = ranges[j].value();
         if (y.size() < N || maxIter <= 0)
-            return params;
+            return ranges;
 
         const auto storage = std::make_unique_for_overwrite<double[]>(y.size());
         const std::span<double, SampleCount> predicted{storage.get(), y.size()};
         const std::span<const double, SampleCount> predictedValues = predicted;
-        predict(predicted, params);
+        predict(predicted, ranges);
         double lambda = 1e-3;
         double sse = sumSquaredError(y, predictedValues);
         for (int iter = 0; iter < maxIter; ++iter) {
-            auto system = normalEquations(y, params, lambda);
+            auto system = normalEquations(y, ranges, lambda);
             const auto delta = solve(system);
             if (!delta) {
                 lambda *= 10.0;
                 continue;
             }
 
-            Parameters next{};
-            bool valid = true;
-            for (std::size_t j = 0; j < N; ++j) {
-                auto &range = ranges[j];
-                if (!range.setValue(params[j] + (*delta)[j])) {
-                    valid = false;
+            Parameters previous{};
+            std::size_t updated = 0;
+            bool changed = false;
+            for (; updated < N; ++updated) {
+                auto &range = ranges[updated];
+                previous[updated] = range.value();
+                if (!range.setValue(previous[updated] + (*delta)[updated]))
                     break;
-                }
-                next[j] = range.value();
-            }
-            if (!valid || next == params) {
-                lambda *= 10.0;
-                continue;
+                changed = changed || range.value() != previous[updated];
             }
 
-            predict(predicted, next);
-            const double nextSse = sumSquaredError(y, predictedValues);
-            if (nextSse < sse) {
-                params = next;
-                const double improvement = (sse - nextSse) / (sse + 1e-30);
-                sse = nextSse;
-                lambda *= 0.1;
-                if (improvement < tol)
-                    break;
-            } else {
-                lambda *= 10.0;
+            if (updated == N && changed) {
+                predict(predicted, ranges);
+                const double nextSse = sumSquaredError(y, predictedValues);
+                if (nextSse < sse) {
+                    const double improvement = (sse - nextSse) / (sse + 1e-30);
+                    sse = nextSse;
+                    lambda *= 0.1;
+                    if (improvement < tol)
+                        break;
+                    continue;
+                }
             }
+
+            // 备份值已通过同一组固定上下界的校验，可直接恢复。
+            for (std::size_t j = 0; j < updated; ++j)
+                (void)ranges[j].setValue(previous[j]);
+            lambda *= 10.0;
         }
-        return params;
+        return ranges;
     }
 
 private:
-    void predict(std::span<double> values, const Parameters &params) const
+    void predict(std::span<double> values, const ParameterRanges &params) const
     {
         for (std::size_t i = 0; i < values.size(); ++i)
             values[i] = valueAt(static_cast<double>(i), params);
@@ -164,7 +162,7 @@ private:
         return sse;
     }
 
-    [[nodiscard]] Matrix normalEquations(std::span<const double> y, const Parameters &params, double lambda) const
+    [[nodiscard]] Matrix normalEquations(std::span<const double> y, const ParameterRanges &params, double lambda) const
     {
         Matrix system{};
         for (std::size_t i = 0; i < y.size(); ++i) {

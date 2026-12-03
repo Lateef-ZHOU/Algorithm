@@ -9,9 +9,9 @@
 
 ## 通用最小二乘拟合
 
-`LeastSquaresFit<N>` 提供 Levenberg–Marquardt 迭代。每个 `ParameterRange` 按下界、初值和上界构造，持有固定上下界和一个可更新的值。构造时校验区间并钳住初值，可用无穷表示无界。非法上下界抛出 `std::invalid_argument`，钳位后仍非有限的初值抛出 `std::domain_error`。拟合用一份范围副本，通过 `setValue()` 钳住候选值。钳位后为有限数时才写入，整组候选的误差改善后才替换当前系数。结果为 `std::array<double, N>`，目标序列以 `std::span` 在同步拟合期间借用，`x` 为零基采样下标。
+`LeastSquaresFit<N>` 提供 Levenberg–Marquardt 迭代。每个 `ParameterRange` 按下界、初值和上界构造，持有固定上下界和一个可更新的值。构造时校验区间并钳住初值，可用无穷表示无界。非法上下界抛出 `std::invalid_argument`，钳位后仍非有限的初值抛出 `std::domain_error`。拟合在按值传入的 `ParameterRanges` 上迭代，通过 `setValue()` 钳位并试写候选值。整组候选的误差改善后保留新值，拒绝候选时恢复旧值。拟合返回该 `const ParameterRanges`，目标序列以 `std::span` 在同步拟合期间借用，`x` 为零基采样下标。
 
-误差比较接收同样长度的观测与预测 `span`，定长视图共用样本数模板参数。预测缓冲按观测数分配，每次拟合复用一份。预测调用 `valueAt(x, params)`，默认取 `evaluate(x, params).value`，具体模型可覆写以跳过偏导计算。构造正规方程时，`evaluate()` 同时给出模型值和参数偏导。
+误差比较接收同样长度的观测与预测 `span`，定长视图共用样本数模板参数。预测缓冲按观测数分配，每次拟合复用一份。`valueAt()` 和 `evaluate()` 以只读方式读取范围对象中的参数值。预测调用 `valueAt()`，默认取 `evaluate()` 的函数值，具体模型可覆写以跳过偏导计算。构造正规方程时，`evaluate()` 同时给出模型值和参数偏导。
 
 `GaussianFit.h` 的 `GaussFit` 给出带常数本底的单峰高斯模型。高斯覆写 `valueAt()`，两个求值入口共用指数表达式。现有预分析器用谱两端估计本底，用最高频点和半高宽给出初值。峰宽下界为 `1e-6` bin。范围对象拒绝非有限初值时，高斯直接返回预分析结果。结果以只读 `params` 提供。
 

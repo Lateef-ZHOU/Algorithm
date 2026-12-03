@@ -16,14 +16,14 @@ public:
     explicit LineFit(const std::span<const double> &y)
         : params(fit(y, {{{-infinity, 0.5, infinity}, {-infinity, 0.25, infinity}}})) {}
 
-    const Parameters params;
+    const ParameterRanges params;
 
 private:
     static constexpr double infinity = std::numeric_limits<double>::infinity();
 
-    Evaluation evaluate(double x, const Parameters &p) const override
+    Evaluation evaluate(double x, const ParameterRanges &p) const override
     {
-        return {p[0] * x + p[1], {x, 1.0}};
+        return {p[0].value() * x + p[1].value(), {x, 1.0}};
     }
 };
 
@@ -43,34 +43,52 @@ public:
         return valueCalls_ == valueCalls && combinedCalls_ == combinedCalls;
     }
 
-    const Parameters params;
+    const ParameterRanges params;
 
 private:
     static constexpr double lower = -1.0;
     static constexpr double upper = 2.0;
 
-    static double boundedValue(const Parameters &p)
+    static double boundedValue(const ParameterRanges &p)
     {
-        if (!(lower <= p[0] && p[0] <= upper))
+        const double value = p[0].value();
+        if (!(lower <= value && value <= upper))
             std::abort();
-        return p[0];
+        return value;
     }
 
-    double valueAt(double, const Parameters &p) const override
+    double valueAt(double, const ParameterRanges &p) const override
     {
         ++valueCalls_;
         return boundedValue(p);
     }
 
-    Evaluation evaluate(double, const Parameters &p) const override
+    Evaluation evaluate(double, const ParameterRanges &p) const override
     {
         ++combinedCalls_;
         return {boundedValue(p), {1.0}};
     }
 };
 
+class SquaredFit final : public LeastSquaresFit<1>
+{
+public:
+    explicit SquaredFit(std::span<const double> y)
+        : params(fit(y, {{{-10.0, 0.1, 10.0}}}, 1)) {}
+
+    const ParameterRanges params;
+
+private:
+    Evaluation evaluate(double, const ParameterRanges &p) const override
+    {
+        const double value = p[0].value();
+        return {value * value, {2.0 * value}};
+    }
+};
+
 static_assert(StationaryObject<LineFit>);
 static_assert(StationaryObject<BoundedConstantFit>);
+static_assert(StationaryObject<SquaredFit>);
 static_assert(!std::default_initializable<BoundedConstantFit::ParameterRange>);
 
 int main()
@@ -112,18 +130,18 @@ int main()
     if (shortSpectrum.params.A != 8 || shortSpectrum.params.x0 != 1 || shortSpectrum.params.d != 2
         || std::abs(shortSpectrum.params.w - 2.0 / 2.3548) > 1e-12) return 5;
     const LineFit line(std::array<double, 5>{-1, 2, 5, 8, 11});
-    if (std::abs(line.params[0] - 3.0) > 1e-5 || std::abs(line.params[1] + 1.0) > 1e-5)
+    if (std::abs(line.params[0].value() - 3.0) > 1e-5 || std::abs(line.params[1].value() + 1.0) > 1e-5)
         return 6;
 
     const BoundedConstantFit upper(std::array<double, 3>{6, 6, 6}, -10.0);
     const BoundedConstantFit lower(std::array<double, 3>{-5, -5, -5}, 10.0);
-    if (upper.params[0] != 2.0 || lower.params[0] != -1.0)
+    if (upper.params[0].value() != 2.0 || lower.params[0].value() != -1.0)
         return 7;
 
     // 每个样本在初始和候选误差中各求值一次，建方程时组合求值一次。
     const std::array<double, 3> boundedSamples{6, 6, 6};
     const BoundedConstantFit oneIteration(boundedSamples, -10.0, 1);
-    if (oneIteration.params[0] != 2.0 || !oneIteration.hasCallCounts(2 * boundedSamples.size(), boundedSamples.size()))
+    if (oneIteration.params[0].value() != 2.0 || !oneIteration.hasCallCounts(2 * boundedSamples.size(), boundedSamples.size()))
         return 8;
 
     using Range = BoundedConstantFit::ParameterRange;
@@ -161,5 +179,10 @@ int main()
     Range unbounded{-infinity, 1.0, infinity};
     if (unbounded.setValue(infinity) || unbounded.value() != 1.0)
         return 15;
+
+    // 平方模型从 0.1 出发时首步越过最优点，误差增加后恢复初值。
+    const SquaredFit rejected(std::array<double, 3>{1.0, 1.0, 1.0});
+    if (rejected.params[0].value() != 0.1)
+        return 16;
     return 0;
 }

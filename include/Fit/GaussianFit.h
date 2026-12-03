@@ -1,5 +1,4 @@
 #pragma once
-#include <array>
 #include <cmath>
 #include <cstddef>
 #include <limits>
@@ -7,6 +6,7 @@
 #include <stdexcept>
 
 #include "LeastSquaresFit.h"
+#include "Math/Matrix.h"
 
 template<std::size_t SampleCount>
     requires (SampleCount > 0 && SampleCount != std::dynamic_extent)
@@ -37,16 +37,16 @@ private:
         return std::exp(-0.5 * dx * dx);
     }
 
-    [[nodiscard]] std::array<double, SampleCount> predict(const ParameterRanges &ranges) const noexcept override
+    [[nodiscard]] LinAlg::ColumnVector<SampleCount> predict(const ParameterRanges &ranges) const noexcept override
     {
         const double A = ranges[0].value();
         const double x0 = ranges[1].value();
         const double w = ranges[2].value();
         const double d = ranges[3].value();
-        std::array<double, SampleCount> values;
-        for (std::size_t i = 0; i < values.size(); ++i)
-            values[i] = A * gaussianKernel((static_cast<double>(i) - x0) / w) + d;
-        return values;
+        LinAlg::ColumnVector<SampleCount> predicted;
+        for (std::size_t i = 0; i < SampleCount; ++i)
+            predicted[i][0] = A * gaussianKernel((static_cast<double>(i) - x0) / w) + d;
+        return predicted;
     }
 
     [[nodiscard]] Evaluation evaluate(const ParameterRanges &ranges) const noexcept override

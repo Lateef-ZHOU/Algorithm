@@ -22,14 +22,14 @@ public:
 private:
     static constexpr double infinity = std::numeric_limits<double>::infinity();
 
-    std::array<double, 5> predict(const ParameterRanges &p) const override
+    LinAlg::ColumnVector<5> predict(const ParameterRanges &p) const override
     {
         const double slope = p[0].value();
         const double intercept = p[1].value();
-        std::array<double, 5> values;
-        for (std::size_t i = 0; i < values.size(); ++i)
-            values[i] = slope * static_cast<double>(i) + intercept;
-        return values;
+        LinAlg::ColumnVector<5> predicted;
+        for (std::size_t i = 0; i < 5; ++i)
+            predicted[i][0] = slope * static_cast<double>(i) + intercept;
+        return predicted;
     }
 
     Evaluation evaluate(const ParameterRanges &p) const override
@@ -77,12 +77,11 @@ private:
         return value;
     }
 
-    std::array<double, 3> predict(const ParameterRanges &p) const override
+    LinAlg::ColumnVector<3> predict(const ParameterRanges &p) const override
     {
         ++predictionCalls_;
-        std::array<double, 3> values;
-        values.fill(boundedValue(p));
-        return values;
+        const double value = boundedValue(p);
+        return {value, value, value};
     }
 
     Evaluation evaluate(const ParameterRanges &p) const override
@@ -102,12 +101,11 @@ public:
     const ParameterRanges params;
 
 private:
-    std::array<double, 3> predict(const ParameterRanges &p) const override
+    LinAlg::ColumnVector<3> predict(const ParameterRanges &p) const override
     {
         const double value = p[0].value();
-        std::array<double, 3> values;
-        values.fill(value * value);
-        return values;
+        const double predicted = value * value;
+        return {predicted, predicted, predicted};
     }
 
     Evaluation evaluate(const ParameterRanges &p) const override

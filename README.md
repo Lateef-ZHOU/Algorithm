@@ -19,9 +19,9 @@
 
 `LeastSquaresFit<N, SampleCount>` 提供 Levenberg–Marquardt 迭代。`N` 为参数个数，`SampleCount` 为编译期确定的观测点数，须大于 0。空谱由调用方处理。每个 `ParameterRange` 按下界、初值和上界构造，持有固定上下界和一个可更新的值。构造时校验区间并钳住初值，可用无穷表示无界。非法上下界抛出 `std::invalid_argument`，钳位后仍非有限的初值抛出 `std::domain_error`。拟合在按值传入的 `ParameterRanges` 上迭代，通过 `setValue()` 钳位并试写候选值。整组候选的误差改善后保留新值，拒绝候选时恢复旧值。拟合返回该 `const ParameterRanges`，目标序列以定长 `std::span` 在同步拟合期间借用，`x` 为零基采样下标。
 
-`fit()`、整行预测和误差比较共用类模板给出的 `SampleCount`。每个模型实现纯虚函数 `predict()`，按值返回 `std::array<double, SampleCount>`，第 `i` 项对应 `x = i`。误差计算以同样长度的只读视图比较观测和预测。样本不足 `N` 点时直接返回初值。进入迭代前，`fit()` 将观测值排成列向量。纯虚函数 `evaluate()` 返回 `Matrix<SampleCount, N>` 雅可比矩阵和 `ColumnVector<SampleCount>` 预测列向量，行与采样下标对应。`normalEquations()` 用 `J.transpose() * J` 和 `J.transpose() * residuals` 组装系数方阵和右端项，再调用 `scaleDiagonal(1.0 + lambda)` 加入阻尼。拟合器把方阵和右端列向量交给 `LinAlg::solveByPivotedGaussianElimination()`，得到参数增量列向量。
+`fit()`、模型预测和误差比较共用类模板给出的 `SampleCount`。每个模型实现纯虚函数 `predict()`，按值返回 `ColumnVector<SampleCount>`，第 `i` 行对应 `x = i`。样本不足 `N` 点时直接返回初值。进入迭代前，`fit()` 将观测值排成列向量，误差由 `LinAlg::norm2(observed - predicted)` 计算。纯虚函数 `evaluate()` 返回 `Matrix<SampleCount, N>` 雅可比矩阵和 `ColumnVector<SampleCount>` 预测列向量，行与采样下标对应。`normalEquations()` 用 `J.transpose() * J` 和 `J.transpose() * residuals` 组装系数方阵和右端项，再调用 `scaleDiagonal(1.0 + lambda)` 加入阻尼。拟合器把方阵和右端列向量交给 `LinAlg::solveByPivotedGaussianElimination()`，得到参数增量列向量。
 
-`GaussianFit.h` 的 `GaussFit<SampleCount>` 给出带常数本底的单峰高斯模型。点数可由调用方显式指定，也可从传入的定长 `span` 推导。高斯在循环外读取参数，并返回整行预测数组。整行预测和组合求值共用指数表达式。预分析器用谱两端估计本底，用最高频点和半高宽给出初值。峰宽下界为 `1e-6` bin。范围对象拒绝非有限初值时，高斯直接返回预分析结果。结果以只读 `params` 提供。
+`GaussianFit.h` 的 `GaussFit<SampleCount>` 给出带常数本底的单峰高斯模型。点数可由调用方显式指定，也可从传入的定长 `span` 推导。高斯在循环外读取参数，并返回预测列向量。预测和组合求值共用指数表达式。预分析器用谱两端估计本底，用最高频点和半高宽给出初值。峰宽下界为 `1e-6` bin。范围对象拒绝非有限初值时，高斯直接返回预分析结果。结果以只读 `params` 提供。
 
 ## 静态轴映射与二维网格
 

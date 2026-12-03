@@ -75,8 +75,8 @@ protected:
     // 雅可比矩阵和预测列向量的第 i 行均对应 x = i。
     [[nodiscard]] virtual Evaluation evaluate(const ParameterRanges &params) const = 0;
 
-    // 模型返回整行预测值，第 i 项对应 x = i。
-    [[nodiscard]] virtual std::array<double, SampleCount> predict(const ParameterRanges &params) const = 0;
+    // 预测列向量的第 i 行对应 x = i。
+    [[nodiscard]] virtual LinAlg::ColumnVector<SampleCount> predict(const ParameterRanges &params) const = 0;
 
     // x 为零基采样下标。直接在范围副本上迭代，候选被拒绝时恢复上一组值。
     [[nodiscard]] const ParameterRanges fit(std::span<const double, SampleCount> y, ParameterRanges ranges,
@@ -90,7 +90,7 @@ protected:
             observed[i][0] = y[i];
 
         double lambda = 1e-3;
-        double sse = sumSquaredError(y, predict(ranges));
+        double sse = sumSquaredError(observed, predict(ranges));
         for (int iter = 0; iter < maxIter; ++iter) {
             auto [coefficients, rhs] = normalEquations(observed, evaluate(ranges), lambda);
             const auto delta = LinAlg::solveByPivotedGaussianElimination(std::move(coefficients), std::move(rhs));
@@ -111,7 +111,7 @@ protected:
             }
 
             if (updated == N && changed) {
-                const double nextSse = sumSquaredError(y, predict(ranges));
+                const double nextSse = sumSquaredError(observed, predict(ranges));
                 if (nextSse < sse) {
                     const double improvement = (sse - nextSse) / (sse + 1e-30);
                     sse = nextSse;
@@ -131,15 +131,10 @@ protected:
     }
 
 private:
-    [[nodiscard]] static double sumSquaredError(std::span<const double, SampleCount> observed,
-                                                std::span<const double, SampleCount> predicted) noexcept
+    [[nodiscard]] static double sumSquaredError(const LinAlg::ColumnVector<SampleCount> &observed,
+                                                const LinAlg::ColumnVector<SampleCount> &predicted) noexcept
     {
-        double sse = 0.0;
-        for (std::size_t i = 0; i < observed.size(); ++i) {
-            const double residual = observed[i] - predicted[i];
-            sse += residual * residual;
-        }
-        return sse;
+        return LinAlg::norm2(observed - predicted);
     }
 
     [[nodiscard]] static std::pair<LinAlg::SquareMatrix<N>, LinAlg::ColumnVector<N>>

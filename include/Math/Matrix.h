@@ -10,7 +10,7 @@
 // ============================================================
 // LinAlg — 线性代数原语（零几何 / 坐标系 / 角度语义）
 //
-// 定长矩阵存储，以及 Vec3 / Mat3 的加减、标量乘除、点叉积、矩阵积、转置、行列式和求逆。
+// 定长矩阵存储和乘法，以及 Vec3 / Mat3 的加减、标量乘除、点叉积、转置、行列式和求逆。
 // 这是能搬去任何项目的**通用设施**，故命名空间叫 LinAlg（线性代数），不挂"几何"招牌——
 // 几何 / 旋转是线代的一个应用，反过来拿应用命名底座是错位。凡是"知道矩阵是旋转"的东西
 // （指数映射、最近旋转、旋转对数、角 ↔ 朝向的约定）都在 SO3.h：本文件管裸矩阵，那个管旋转。
@@ -54,6 +54,26 @@ namespace LinAlg
         }
 
         auto operator[](std::size_t) const && = delete;
+
+        template<std::size_t RightCol>
+        [[nodiscard]] constexpr Matrix<Row, RightCol> operator*(const Matrix<Col, RightCol> &right) const noexcept
+        {
+            Matrix<Row, RightCol> result;
+            if constexpr (Col == 0 || RightCol == 0)
+                return result;
+
+            for (std::size_t row = 0; row < Row; ++row) {
+                const auto leftRow = (*this)[row];
+                auto resultRow = result[row];
+                for (std::size_t inner = 0; inner < Col; ++inner) {
+                    const double factor = leftRow[inner];
+                    const auto rightRow = right[inner];
+                    for (std::size_t col = 0; col < RightCol; ++col)
+                        resultRow[col] += factor * rightRow[col];
+                }
+            }
+            return result;
+        }
     };
 
     // array 仅作为私有存储，外部通过分量访问器和向量运算使用 Vec3。

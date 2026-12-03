@@ -18,6 +18,13 @@ concept MatrixShape = requires { typename LinAlg::Matrix<Row, Col>; };
 
 static_assert(!MatrixShape<std::numeric_limits<std::size_t>::max() / 2 + 2, 2>);
 
+template<class Left, class Right>
+concept CanMultiply = requires(const Left &left, const Right &right) { left * right; };
+
+static_assert(!CanMultiply<LinAlg::Matrix<2, 3>, LinAlg::Matrix<4, 2>>);
+static_assert(!CanMultiply<LinAlg::Matrix<std::numeric_limits<std::size_t>::max() / 2 + 2, 0>,
+                           LinAlg::Matrix<0, 2>>);
+
 struct IndependentAxis : Mapping<2>
 {
     [[nodiscard]] constexpr double at(std::size_t i) const noexcept override { return 2.0 * static_cast<double>(i); }
@@ -383,5 +390,16 @@ int main()
     if (LinAlg::solve(singularEquations)) return 52;
     const LinAlg::Matrix<2, 0> emptyColumns;
     if (!emptyColumns[1].empty()) return 54;
+
+    constexpr LinAlg::Matrix<2, 3> left{{{{1, 2, 3}, {4, 5, 6}}}};
+    constexpr LinAlg::Matrix<3, 4> right{{{{1, 2, 3, 4}, {5, 6, 7, 8}, {9, 10, 11, 12}}}};
+    constexpr auto rectangularProduct = left * right;
+    static_assert(std::is_same_v<decltype(rectangularProduct), const LinAlg::Matrix<2, 4>>);
+    static_assert(rectangularProduct[0][0] == 38 && rectangularProduct[0][1] == 44
+        && rectangularProduct[0][2] == 50 && rectangularProduct[0][3] == 56
+        && rectangularProduct[1][0] == 83 && rectangularProduct[1][1] == 98
+        && rectangularProduct[1][2] == 113 && rectangularProduct[1][3] == 128);
+    constexpr auto emptyProduct = LinAlg::Matrix<2, 0>{} * LinAlg::Matrix<0, 3>{};
+    static_assert(emptyProduct[0][0] == 0 && emptyProduct[1][2] == 0);
     return 0;
 }

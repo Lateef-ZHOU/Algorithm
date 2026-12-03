@@ -14,8 +14,8 @@
 #include "ObjectPolicy.h"
 
 // N 是参数个数，SampleCount 是观测点数，参数顺序由模型定义。
-template<std::size_t N, std::size_t SampleCount = std::dynamic_extent>
-    requires (N > 0)
+template<std::size_t N, std::size_t SampleCount>
+    requires (N > 0 && SampleCount != std::dynamic_extent)
 class LeastSquaresFit
 {
     using Matrix = std::array<std::array<double, N + 1>, N>;
@@ -87,8 +87,8 @@ protected:
         if (y.size() < N || maxIter <= 0)
             return ranges;
 
-        const auto storage = std::make_unique_for_overwrite<double[]>(y.size());
-        const std::span<double, SampleCount> predicted{storage.get(), y.size()};
+        const auto storage = std::make_unique_for_overwrite<double[]>(SampleCount);
+        const std::span<double, SampleCount> predicted{storage.get(), SampleCount};
         const std::span<const double, SampleCount> predictedValues = predicted;
         predict(predicted, ranges);
         double lambda = 1e-3;
@@ -194,4 +194,4 @@ private:
     }
 };
 
-static_assert(std::is_abstract_v<LeastSquaresFit<1>> && RestrictedStationaryObject<LeastSquaresFit<1>>);
+static_assert(std::is_abstract_v<LeastSquaresFit<1, 1>> && RestrictedStationaryObject<LeastSquaresFit<1, 1>>);

@@ -7,7 +7,8 @@
 
 #include "LeastSquaresFit.h"
 
-template<std::size_t SampleCount = std::dynamic_extent>
+template<std::size_t SampleCount>
+    requires (SampleCount != std::dynamic_extent)
 class GaussFit final : public LeastSquaresFit<4, SampleCount>
 {
     using Base = LeastSquaresFit<4, SampleCount>;
@@ -111,7 +112,5 @@ private:
     }
 };
 
-GaussFit(std::span<const double>, int = 50, double = 1e-6) -> GaussFit<>;
-
-static_assert(ValueObject<GaussFit<>::Params>);
-static_assert(StationaryObject<GaussFit<>>);
+static_assert(ValueObject<GaussFit<4>::Params>);
+static_assert(StationaryObject<GaussFit<4>>);

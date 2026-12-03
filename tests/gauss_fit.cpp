@@ -11,10 +11,10 @@
 #include <vector>
 #include "GaussianFit.h"
 
-class LineFit final : public LeastSquaresFit<2>
+class LineFit final : public LeastSquaresFit<2, 5>
 {
 public:
-    explicit LineFit(const std::span<const double> &y)
+    explicit LineFit(std::span<const double, 5> y)
         : params(fit(y, {{{-infinity, 0.5, infinity}, {-infinity, 0.25, infinity}}})) {}
 
     const ParameterRanges params;
@@ -22,7 +22,7 @@ public:
 private:
     static constexpr double infinity = std::numeric_limits<double>::infinity();
 
-    void predict(std::span<double> values, const ParameterRanges &p) const override
+    void predict(std::span<double, 5> values, const ParameterRanges &p) const override
     {
         const double slope = p[0].value();
         const double intercept = p[1].value();
@@ -36,15 +36,15 @@ private:
     }
 };
 
-class BoundedConstantFit final : public LeastSquaresFit<1>
+class BoundedConstantFit final : public LeastSquaresFit<1, 3>
 {
     mutable std::size_t predictionCalls_ = 0;
     mutable std::size_t combinedCalls_ = 0;
 
 public:
-    using LeastSquaresFit<1>::ParameterRange;
+    using LeastSquaresFit<1, 3>::ParameterRange;
 
-    BoundedConstantFit(const std::span<const double> &y, double initial, int maxIter = 50)
+    BoundedConstantFit(std::span<const double, 3> y, double initial, int maxIter = 50)
         : params(fit(y, {{{lower, initial, upper}}}, maxIter)) {}
 
     [[nodiscard]] bool hasCallCounts(std::size_t predictionCalls, std::size_t combinedCalls) const noexcept
@@ -66,7 +66,7 @@ private:
         return value;
     }
 
-    void predict(std::span<double> values, const ParameterRanges &p) const override
+    void predict(std::span<double, 3> values, const ParameterRanges &p) const override
     {
         ++predictionCalls_;
         std::ranges::fill(values, boundedValue(p));
@@ -79,16 +79,16 @@ private:
     }
 };
 
-class SquaredFit final : public LeastSquaresFit<1>
+class SquaredFit final : public LeastSquaresFit<1, 3>
 {
 public:
-    explicit SquaredFit(std::span<const double> y)
+    explicit SquaredFit(std::span<const double, 3> y)
         : params(fit(y, {{{-10.0, 0.1, 10.0}}}, 1)) {}
 
     const ParameterRanges params;
 
 private:
-    void predict(std::span<double> values, const ParameterRanges &p) const override
+    void predict(std::span<double, 3> values, const ParameterRanges &p) const override
     {
         const double value = p[0].value();
         std::ranges::fill(values, value * value);
@@ -106,9 +106,14 @@ static_assert(StationaryObject<BoundedConstantFit>);
 static_assert(StationaryObject<SquaredFit>);
 static_assert(!std::default_initializable<BoundedConstantFit::ParameterRange>);
 
+template<class Samples>
+concept CanDeduceGaussFit = requires(Samples samples) { GaussFit{samples}; };
+
+static_assert(!CanDeduceGaussFit<std::span<const double>>);
+
 int main()
 {
-    // 同一条已知高斯谱：固定数组、动态数组和带边界哨兵的子视图应得到相同结果。
+    // 同一条已知高斯谱：数组、定长视图和带哨兵的定长子视图应得到相同结果。
     constexpr std::size_t sampleCount = 33;
     std::array<double, sampleCount> samples{};
     for (std::size_t i = 0; i < samples.size(); ++i) {
@@ -120,17 +125,18 @@ int main()
         return std::abs(p.A - 80.0) < 1e-5 && std::abs(p.x0 - 12.3) < 1e-5
             && std::abs(p.w - 2.4) < 1e-5 && std::abs(p.d - 3.0) < 1e-5;
     };
-    const GaussFit fromArray(samples);
+    const GaussFit<sampleCount> fromArray(samples);
     const GaussFit fromFixedSpan{std::span<const double, sampleCount>{samples}};
-    const std::vector<double> dynamic(samples.begin(), samples.end());
-    const GaussFit fromVector(dynamic);
+    const std::vector<double> vectorSamples(samples.begin(), samples.end());
+    const GaussFit fromVector{std::span<const double, sampleCount>{vectorSamples}};
     static_assert(std::same_as<decltype(fromFixedSpan), const GaussFit<sampleCount>>);
-    static_assert(std::same_as<decltype(fromVector), const GaussFit<>>);
+    static_assert(!std::constructible_from<GaussFit<sampleCount>, std::span<const double>>);
     static_assert(!std::constructible_from<GaussFit<sampleCount>, std::span<const double, sampleCount + 1>>);
-    std::vector<double> padded{-1e20};
-    padded.insert(padded.end(), samples.begin(), samples.end());
-    padded.push_back(1e20);
-    const GaussFit fromSlice(std::span<const double>(padded).subspan(1, samples.size()));
+    std::array<double, sampleCount + 2> padded{};
+    padded.front() = -1e20;
+    std::ranges::copy(samples, padded.begin() + 1);
+    padded.back() = 1e20;
+    const GaussFit fromSlice{std::span<const double, sampleCount + 2>{padded}.subspan<1, sampleCount>()};
     if (!expected(fromArray.params) || !expected(fromFixedSpan.params)
         || !expected(fromVector.params) || !expected(fromSlice.params)
         || samples != original) {
@@ -138,13 +144,14 @@ int main()
         return 1;
     }
     // 输入临时容器在调用表达式结束后销毁；拟合对象只保留数值结果。
-    const GaussFit fromTemporary(std::vector<double>(samples.begin(), samples.end()));
+    const GaussFit fromTemporary{
+        std::span<const double, sampleCount>{std::vector<double>(samples.begin(), samples.end())}};
     if (!expected(fromTemporary.params)) return 2;
-    const GaussFit empty(std::span<const double>{});
+    const GaussFit empty(std::span<const double, 0>{});
     if (empty.params.A != 1 || empty.params.x0 != 0 || empty.params.w != 1 || empty.params.d != 0) return 3;
-    const GaussFit single(std::array<double, 1>{7});
+    const GaussFit<1> single(std::array<double, 1>{7});
     if (single.params.A != 1 || single.params.x0 != 0 || single.params.w != 1 || single.params.d != 7) return 4;
-    const GaussFit shortSpectrum(std::array<double, 3>{2, 10, 2});
+    const GaussFit<3> shortSpectrum(std::array<double, 3>{2, 10, 2});
     if (shortSpectrum.params.A != 8 || shortSpectrum.params.x0 != 1 || shortSpectrum.params.d != 2
         || std::abs(shortSpectrum.params.w - 2.0 / 2.3548) > 1e-12) return 5;
     const LineFit line(std::array<double, 5>{-1, 2, 5, 8, 11});
@@ -186,7 +193,7 @@ int main()
         }
     }
 
-    const GaussFit nonFiniteSpectrum(std::array<double, 5>{1.0, 2.0, infinity, 2.0, 1.0});
+    const GaussFit<5> nonFiniteSpectrum(std::array<double, 5>{1.0, 2.0, infinity, 2.0, 1.0});
     const auto &p = nonFiniteSpectrum.params;
     if (p.A != infinity || p.x0 != 2.0 || p.w != 1.0 || p.d != 1.0)
         return 13;

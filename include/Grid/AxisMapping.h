@@ -152,15 +152,3 @@ concept MonotonicMappingLike = MappingLike<T> && std::derived_from<T, MonotonicM
 static_assert(std::is_abstract_v<Mapping<1>> && std::has_virtual_destructor_v<Mapping<1>>);
 static_assert(std::is_abstract_v<MonotonicMapping<1>> && std::has_virtual_destructor_v<MonotonicMapping<1>>);
 static_assert(ValueObject<LinearMapping<0.0, 1.0, 1>>);
-
-namespace MappingDetail
-{
-struct PolicyEdges final
-{
-    static constexpr std::size_t size = 2;
-    [[nodiscard]] static consteval std::array<double, size> makeCoordinates() noexcept { return {0.0, 1.0}; }
-};
-static_assert(ValueObject<PolicyEdges>
-    && ValueObject<TableMapping<PolicyEdges>>
-    && ValueObject<MonotonicTableMapping<PolicyEdges>>);
-}

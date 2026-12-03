@@ -114,8 +114,7 @@ protected:
                         nextSse < sse) {
                         for (std::size_t index = 0; index < N; ++index)
                             ranges[index].setValue(candidate[index]);
-                        const double improvement = (sse - nextSse) / sse;
-                        if (improvement < tol)
+                        if ((sse - nextSse) / sse < tol)
                             break;
                         sse = nextSse;
                         lambda *= 0.1;

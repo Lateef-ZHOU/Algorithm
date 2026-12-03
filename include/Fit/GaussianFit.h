@@ -13,7 +13,7 @@ template<std::size_t SampleCount>
 class GaussFit final : public LeastSquaresFit<4, SampleCount>
 {
     using Base = LeastSquaresFit<4, SampleCount>;
-    using typename Base::Evaluations;
+    using typename Base::Evaluation;
     using typename Base::ParameterRanges;
 
 public:
@@ -49,20 +49,25 @@ private:
         return values;
     }
 
-    [[nodiscard]] Evaluations evaluate(const ParameterRanges &ranges) const noexcept override
+    [[nodiscard]] Evaluation evaluate(const ParameterRanges &ranges) const noexcept override
     {
         const double A = ranges[0].value();
         const double x0 = ranges[1].value();
         const double w = ranges[2].value();
         const double d = ranges[3].value();
-        Evaluations evaluations;
-        for (std::size_t i = 0; i < evaluations.size(); ++i) {
+        Evaluation evaluation;
+        for (std::size_t i = 0; i < SampleCount; ++i) {
             const double dx = (static_cast<double>(i) - x0) / w;
             const double expv = gaussianKernel(dx);
             const double signal = A * expv;
-            evaluations[i] = {signal + d, {expv, signal * dx / w, signal * dx * dx / w, 1.0}};
+            evaluation.predicted[i][0] = signal + d;
+            auto gradient = evaluation.jacobian[i];
+            gradient[0] = expv;
+            gradient[1] = signal * dx / w;
+            gradient[2] = signal * dx * dx / w;
+            gradient[3] = 1.0;
         }
-        return evaluations;
+        return evaluation;
     }
 
     [[nodiscard]] Params fitGaussian(std::span<const double, SampleCount> y, int maxIter, double tol) const

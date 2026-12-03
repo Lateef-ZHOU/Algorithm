@@ -57,13 +57,17 @@ protected:
 
     using ParameterRanges = std::array<ParameterRange, N>;
 
+    // 空谱的求值结果用空数组表示。Matrix 要求正维度。
+    template<std::size_t Columns>
+    using SampleMatrix = std::conditional_t<SampleCount == 0,
+        std::array<std::array<double, Columns>, 0>,
+        LinAlg::Matrix<std::max(SampleCount, std::size_t{1}), Columns>>;
+
     struct Evaluation
     {
-        double value;
-        Parameters gradient;
+        SampleMatrix<N> jacobian;
+        SampleMatrix<1> predicted;
     };
-
-    using Evaluations = std::array<Evaluation, SampleCount>;
 
     static_assert(std::is_destructible_v<ParameterRange>
         && std::is_copy_constructible_v<ParameterRange> && std::is_move_constructible_v<ParameterRange>
@@ -74,8 +78,8 @@ protected:
     virtual ~LeastSquaresFit() = default;
     DISABLE_COPY_MOVE(LeastSquaresFit)
 
-    // 整行函数值和偏导，第 i 项对应 x = i。
-    [[nodiscard]] virtual Evaluations evaluate(const ParameterRanges &params) const = 0;
+    // 雅可比矩阵和预测列向量的第 i 行均对应 x = i。
+    [[nodiscard]] virtual Evaluation evaluate(const ParameterRanges &params) const = 0;
 
     // 模型返回整行预测值，第 i 项对应 x = i。
     [[nodiscard]] virtual std::array<double, SampleCount> predict(const ParameterRanges &params) const = 0;
@@ -84,46 +88,52 @@ protected:
     [[nodiscard]] const ParameterRanges fit(std::span<const double, SampleCount> y, ParameterRanges ranges,
                                             int maxIter = 50, double tol = 1e-6) const
     {
-        if (y.size() < N || maxIter <= 0)
-            return ranges;
+        if constexpr (SampleCount >= N) {
+            if (maxIter <= 0)
+                return ranges;
 
-        double lambda = 1e-3;
-        double sse = sumSquaredError(y, predict(ranges));
-        for (int iter = 0; iter < maxIter; ++iter) {
-            auto [coefficients, rhs] = normalEquations(y, evaluate(ranges), lambda);
-            const auto delta = LinAlg::solveByPivotedGaussianElimination(std::move(coefficients), std::move(rhs));
-            if (!delta) {
-                lambda *= 10.0;
-                continue;
-            }
+            SampleMatrix<1> observed;
+            for (std::size_t i = 0; i < y.size(); ++i)
+                observed[i][0] = y[i];
 
-            Parameters previous{};
-            std::size_t updated = 0;
-            bool changed = false;
-            for (; updated < N; ++updated) {
-                auto &range = ranges[updated];
-                previous[updated] = range.value();
-                if (!range.setValue(previous[updated] + (*delta)(updated, 0)))
-                    break;
-                changed = changed || range.value() != previous[updated];
-            }
-
-            if (updated == N && changed) {
-                const double nextSse = sumSquaredError(y, predict(ranges));
-                if (nextSse < sse) {
-                    const double improvement = (sse - nextSse) / (sse + 1e-30);
-                    sse = nextSse;
-                    lambda *= 0.1;
-                    if (improvement < tol)
-                        break;
+            double lambda = 1e-3;
+            double sse = sumSquaredError(y, predict(ranges));
+            for (int iter = 0; iter < maxIter; ++iter) {
+                auto [coefficients, rhs] = normalEquations(observed, evaluate(ranges), lambda);
+                const auto delta = LinAlg::solveByPivotedGaussianElimination(std::move(coefficients), std::move(rhs));
+                if (!delta) {
+                    lambda *= 10.0;
                     continue;
                 }
-            }
 
-            // 备份值已通过同一组固定上下界的校验，可直接恢复。
-            for (std::size_t j = 0; j < updated; ++j)
-                (void)ranges[j].setValue(previous[j]);
-            lambda *= 10.0;
+                Parameters previous{};
+                std::size_t updated = 0;
+                bool changed = false;
+                for (; updated < N; ++updated) {
+                    auto &range = ranges[updated];
+                    previous[updated] = range.value();
+                    if (!range.setValue(previous[updated] + (*delta)(updated, 0)))
+                        break;
+                    changed = changed || range.value() != previous[updated];
+                }
+
+                if (updated == N && changed) {
+                    const double nextSse = sumSquaredError(y, predict(ranges));
+                    if (nextSse < sse) {
+                        const double improvement = (sse - nextSse) / (sse + 1e-30);
+                        sse = nextSse;
+                        lambda *= 0.1;
+                        if (improvement < tol)
+                            break;
+                        continue;
+                    }
+                }
+
+                // 备份值已通过同一组固定上下界的校验，可直接恢复。
+                for (std::size_t j = 0; j < updated; ++j)
+                    (void)ranges[j].setValue(previous[j]);
+                lambda *= 10.0;
+            }
         }
         return ranges;
     }
@@ -141,21 +151,16 @@ private:
     }
 
     [[nodiscard]] static std::pair<LinAlg::Matrix<N, N>, LinAlg::ColumnVector<N>>
-    normalEquations(std::span<const double, SampleCount> y, const Evaluations &evaluations, double lambda) noexcept
+    normalEquations(const SampleMatrix<1> &observed, const Evaluation &evaluation, double lambda) noexcept
     {
-        std::pair<LinAlg::Matrix<N, N>, LinAlg::ColumnVector<N>> equations;
-        auto &[coefficients, rhs] = equations;
-        for (std::size_t i = 0; i < y.size(); ++i) {
-            const auto &[value, gradient] = evaluations[i];
-            const LinAlg::RowVector<N> gradientRow{{gradient}};
-            const auto gradientColumn = gradientRow.transpose();
-            coefficients = coefficients + gradientColumn * gradientRow;
-            rhs = rhs + gradientColumn * (y[i] - value);
-        }
-        // 外积之和已包含一份对角线，缩放后即加入阻尼项。
+        const auto &[jacobian, predicted] = evaluation;
+        const auto transposed = jacobian.transpose();
+        auto coefficients = transposed * jacobian;
+        const auto residuals = observed - predicted;
+        // JᵀJ 已包含一份对角线，缩放后即加入阻尼项。
         for (std::size_t j = 0; j < N; ++j)
             coefficients[j][j] *= 1.0 + lambda;
-        return equations;
+        return {std::move(coefficients), transposed * residuals};
     }
 };
 

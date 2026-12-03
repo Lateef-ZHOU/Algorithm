@@ -32,16 +32,18 @@ private:
         return values;
     }
 
-    Evaluations evaluate(const ParameterRanges &p) const override
+    Evaluation evaluate(const ParameterRanges &p) const override
     {
         const double slope = p[0].value();
         const double intercept = p[1].value();
-        Evaluations evaluations;
-        for (std::size_t i = 0; i < evaluations.size(); ++i) {
+        Evaluation evaluation;
+        for (std::size_t i = 0; i < 5; ++i) {
             const double x = static_cast<double>(i);
-            evaluations[i] = {slope * x + intercept, {x, 1.0}};
+            evaluation.predicted[i][0] = slope * x + intercept;
+            evaluation.jacobian[i][0] = x;
+            evaluation.jacobian[i][1] = 1.0;
         }
-        return evaluations;
+        return evaluation;
     }
 };
 
@@ -83,12 +85,11 @@ private:
         return values;
     }
 
-    Evaluations evaluate(const ParameterRanges &p) const override
+    Evaluation evaluate(const ParameterRanges &p) const override
     {
         ++combinedCalls_;
-        Evaluations evaluations;
-        evaluations.fill({boundedValue(p), {1.0}});
-        return evaluations;
+        const double value = boundedValue(p);
+        return {{1.0, 1.0, 1.0}, {value, value, value}};
     }
 };
 
@@ -109,12 +110,12 @@ private:
         return values;
     }
 
-    Evaluations evaluate(const ParameterRanges &p) const override
+    Evaluation evaluate(const ParameterRanges &p) const override
     {
         const double value = p[0].value();
-        Evaluations evaluations;
-        evaluations.fill({value * value, {2.0 * value}});
-        return evaluations;
+        const double predicted = value * value;
+        const double derivative = 2.0 * value;
+        return {{derivative, derivative, derivative}, {predicted, predicted, predicted}};
     }
 };
 

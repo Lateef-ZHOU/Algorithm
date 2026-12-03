@@ -9,11 +9,11 @@
 
 ## 通用最小二乘拟合
 
-`LeastSquaresFit<N>` 提供 Levenberg–Marquardt 迭代。参数输入为只读的 `std::array<ParameterRange, N>`，每个 `ParameterRange` 公开继承 `LinAlg::Vec3`，按下界、初值和上界构造。构造时校验区间并将初值钳入闭区间，可用无穷表示无界，非法上下界在构造时抛出 `std::invalid_argument`。拟合通过 `x()`、`y()`、`z()` 读取这三个值，结果为 `std::array<double, N>`。目标序列以 `std::span<const double>` 在同步拟合期间借用，`x` 为零基采样下标。
+`LeastSquaresFit<N>` 提供 Levenberg–Marquardt 迭代。参数输入为只读的 `std::array<ParameterRange, N>`，每个 `ParameterRange` 公开继承 `LinAlg::Vec3`，按下界、初值和上界构造。构造时校验区间并将初值钳入闭区间，可用无穷表示无界。非法上下界在构造时抛出 `std::invalid_argument`，钳位后仍非有限的初值抛出 `std::domain_error`。拟合通过 `x()`、`y()`、`z()` 读取这三个值，结果为 `std::array<double, N>`。目标序列以 `std::span<const double>` 在同步拟合期间借用，`x` 为零基采样下标。
 
 误差计算调用 `valueAt(x, params)`，默认取 `evaluate(x, params).value`。具体模型可覆写 `valueAt()` 以跳过偏导计算。构造正规方程时，`evaluate()` 同时给出模型值和参数偏导。
 
-`GaussianFit.h` 的 `GaussFit` 给出带常数本底的单峰高斯模型。高斯覆写 `valueAt()`，两个求值入口共用指数表达式。现有预分析器用谱两端估计本底，用最高频点和半高宽给出初值。峰宽下界为 `1e-6` bin，由通用迭代器执行。拟合结果以只读 `params` 提供。
+`GaussianFit.h` 的 `GaussFit` 给出带常数本底的单峰高斯模型。高斯覆写 `valueAt()`，两个求值入口共用指数表达式。现有预分析器用谱两端估计本底，用最高频点和半高宽给出初值。峰宽下界为 `1e-6` bin。范围对象拒绝非有限初值时，高斯直接返回预分析结果。结果以只读 `params` 提供。
 
 ## 静态轴映射与二维网格
 

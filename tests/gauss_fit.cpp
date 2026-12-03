@@ -135,5 +135,22 @@ int main()
     } catch (const std::invalid_argument &) {
         // 反序上下界在构造时拒绝。
     }
+
+    constexpr double infinity = std::numeric_limits<double>::infinity();
+    if (Range{-1.0, infinity, 2.0}.y() != 2.0)
+        return 11;
+    for (const double initial : std::array{std::numeric_limits<double>::quiet_NaN(), infinity}) {
+        try {
+            (void)Range{-infinity, initial, infinity};
+            return 12;
+        } catch (const std::domain_error &) {
+            // 范围对象拒绝无法钳为有限值的初值。
+        }
+    }
+
+    const GaussFit nonFiniteSpectrum(std::array<double, 5>{1.0, 2.0, infinity, 2.0, 1.0});
+    const auto &p = nonFiniteSpectrum.params;
+    if (p.A != infinity || p.x0 != 2.0 || p.w != 1.0 || p.d != 1.0)
+        return 13;
     return 0;
 }

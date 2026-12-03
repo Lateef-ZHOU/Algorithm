@@ -35,7 +35,10 @@ protected:
             constexpr double infinity = std::numeric_limits<double>::infinity();
             if (!(lower <= upper) || lower == infinity || upper == -infinity)
                 throw std::invalid_argument("Invalid least-squares parameter bounds");
-            return std::isnan(initial) ? initial : std::clamp(initial, lower, upper);
+            const double clamped = std::isnan(initial) ? initial : std::clamp(initial, lower, upper);
+            if (!std::isfinite(clamped))
+                throw std::domain_error("Non-finite least-squares parameter initial value");
+            return clamped;
         }
     };
 
@@ -67,12 +70,9 @@ protected:
                                  int maxIter = 50, double tol = 1e-6) const
     {
         Parameters params{};
-        bool finite = true;
-        for (std::size_t j = 0; j < N; ++j) {
+        for (std::size_t j = 0; j < N; ++j)
             params[j] = ranges[j].y();
-            finite = std::isfinite(params[j]) && finite;
-        }
-        if (!finite || y.size() < N || maxIter <= 0)
+        if (y.size() < N || maxIter <= 0)
             return params;
 
         double lambda = 1e-3;

@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <limits>
 #include <span>
+#include <stdexcept>
 
 #include "LeastSquaresFit.h"
 
@@ -47,15 +48,21 @@ private:
     {
         constexpr double infinity = std::numeric_limits<double>::infinity();
         constexpr double minWidth = 1e-6;
-        const auto [A, x0, w, d] = estimateInitial(y);
-        const ParameterRanges ranges{{
-            {-infinity, A, infinity},
-            {-infinity, x0, infinity},
-            {minWidth, w, infinity},
-            {-infinity, d, infinity}
-        }};
-        const auto result = fit(y, ranges, maxIter, tol);
-        return {result[0], result[1], result[2], result[3]};
+        const Params initial = estimateInitial(y);
+        const auto &[A, x0, w, d] = initial;
+        try {
+            const ParameterRanges ranges{{
+                {-infinity, A, infinity},
+                {-infinity, x0, infinity},
+                {minWidth, w, infinity},
+                {-infinity, d, infinity}
+            }};
+            const auto result = fit(y, ranges, maxIter, tol);
+            return {result[0], result[1], result[2], result[3]};
+        } catch (const std::domain_error &) {
+            // 预分析得到非有限初值时直接交回估计结果。
+            return initial;
+        }
     }
 
     // 初值估计：基底取两端均值，峰位/幅值取最大点，宽由半高全宽 / 2.3548 估。

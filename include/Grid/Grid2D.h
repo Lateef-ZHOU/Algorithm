@@ -33,7 +33,6 @@ public:
     auto row(std::size_t) const && = delete;
 
     static constexpr RowAxis rowAxis{};
-    static constexpr ColumnAxis columnAxis{};
 
 protected:
     constexpr Grid2D() noexcept : Base{} {}

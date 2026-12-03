@@ -8,8 +8,6 @@
 #include <limits>
 #include <type_traits>
 
-#include "ObjectPolicy.h"
-
 // ============================================================
 // AxisMapping.h —— 用于数值轴和逐点值的静态映射。
 //

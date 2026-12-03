@@ -3,6 +3,7 @@
 #include <limits>
 
 #include "Grid/AxisMapping.h"
+#include "ObjectPolicy.h"
 
 template<double... Values>
 struct ProbeEdges final

@@ -241,9 +241,10 @@ namespace LinAlg
         return std::sqrt(norm2(vector));
     }
 
-    // 解 Ax = b。系数矩阵和右端列向量按值传入。
+    // 按列选主元做高斯消元，解 Ax = b。系数矩阵和右端列向量按值传入。
     template<std::size_t N>
-    [[nodiscard]] std::optional<ColumnVector<N>> solve(Matrix<N, N> coefficients, ColumnVector<N> rhs) noexcept
+    [[nodiscard]] std::optional<ColumnVector<N>>
+    solveByPivotedGaussianElimination(Matrix<N, N> coefficients, ColumnVector<N> rhs) noexcept
     {
         for (std::size_t col = 0; col < N; ++col) {
             std::size_t pivot = col;

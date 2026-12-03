@@ -91,7 +91,7 @@ protected:
         double sse = sumSquaredError(y, predict(ranges));
         for (int iter = 0; iter < maxIter; ++iter) {
             auto [coefficients, rhs] = normalEquations(y, evaluate(ranges), lambda);
-            const auto delta = LinAlg::solve(std::move(coefficients), std::move(rhs));
+            const auto delta = LinAlg::solveByPivotedGaussianElimination(std::move(coefficients), std::move(rhs));
             if (!delta) {
                 lambda *= 10.0;
                 continue;

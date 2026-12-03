@@ -387,11 +387,11 @@ int main()
     const LinAlg::Matrix<3, 3> coefficients(0, 2, 1, 2, 1, 0, 1, 0, 1);
     const LinAlg::ColumnVector<3> rhs(7, 4, 4);
     if (coefficients[0].data() + coefficients[0].size() != coefficients[1].data()) return 53;
-    const auto solution = LinAlg::solve(coefficients, rhs);
+    const auto solution = LinAlg::solveByPivotedGaussianElimination(coefficients, rhs);
     static_assert(std::is_same_v<decltype(solution), const std::optional<LinAlg::ColumnVector<3>>>);
     if (!solution || (*solution)(0, 0) != 1 || (*solution)(1, 0) != 2 || (*solution)(2, 0) != 3) return 51;
     const LinAlg::Matrix<2, 2> singularCoefficients(1, 2, 2, 4);
-    if (LinAlg::solve(singularCoefficients, LinAlg::ColumnVector<2>{3, 6})) return 52;
+    if (LinAlg::solveByPivotedGaussianElimination(singularCoefficients, LinAlg::ColumnVector<2>{3, 6})) return 52;
 
     constexpr LinAlg::Matrix<2, 3> left{{{{1, 2, 3}, {4, 5, 6}}}};
     constexpr auto scaledResult = left * -2.0;

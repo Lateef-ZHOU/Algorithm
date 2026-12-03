@@ -19,7 +19,7 @@
 
 `MappingLike` 要求静态点数类型为 `std::size_t`，公开继承对应点数的 `Mapping<Count>`，并可默认构造。直接派生的轴也可满足该约束。`Mapping` 的模板约束要求 `Count > 0`。静态成员 `count` 是坐标项数，合法下标为 `[0, count)`。模板参数 `Count`、成员 `count` 和 `at()` 的下标均为 `std::size_t`。插值先检查下标的有限性，在首末点及外侧直接返回 `at(0)` 或 `at(count - 1)`，区间内用 `std::lerp` 插值。`LinearMappingLike` 通过继承关系识别线性轴，也接受它的派生类型。
 
-`MonotonicMapping<Count>` 提供独立的纯虚 `indexAt()` 反查接口，`Mapping<Count>` 提供正向查值和插值。`MonotonicMappingLike` 要求轴满足 `MappingLike` 并公开继承同一点数的反查接口。调用方通过轴对象反查分数下标。
+`MonotonicMapping` 是独立的非模板反查接口，通过纯虚 `indexAt()` 返回分数下标。`Mapping<Count>` 提供点数、正向查值和插值。`MonotonicMappingLike` 要求轴满足 `MappingLike` 并公开、无歧义地继承 `MonotonicMapping`。
 
 `LinearMapping` 直接传点数给基类，用起点和步长表达线性轴。零步长直接返回下标 0。非零步长的反查以可排序的坐标为输入，按步长换算后用 `std::clamp` 将下标限制在 `[0, count]`。
 

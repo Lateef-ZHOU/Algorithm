@@ -50,8 +50,6 @@ public:
     }
 };
 
-template<std::size_t Count>
-    requires (Count > 0)
 class MonotonicMapping
 {
 public:
@@ -61,7 +59,7 @@ public:
 
 // 线性映射由静态起点、步长和点数定义。第 i 项坐标由起点和步长直接计算。
 template<double Start, double Step, std::size_t Count>
-struct LinearMapping : public Mapping<Count>, public MonotonicMapping<Count>
+struct LinearMapping : public Mapping<Count>, public MonotonicMapping
 {
     static_assert(MappingDetail::finite(Start) && MappingDetail::finite(Step),
                   "轴起点与步长须有限");
@@ -98,8 +96,7 @@ struct TableMapping : public Mapping<Generator::size>
 
 // 单调表映射在编译期校验基类的坐标，并提供反查。
 template<TableGeneratorLike Generator>
-struct MonotonicTableMapping : public TableMapping<Generator>,
-                               public MonotonicMapping<TableMapping<Generator>::count>
+struct MonotonicTableMapping : public TableMapping<Generator>, public MonotonicMapping
 {
 private:
     using Base = TableMapping<Generator>;
@@ -147,8 +144,8 @@ concept LinearMappingLike = MappingLike<T> && requires(const T *axis) {
 };
 
 template<class T>
-concept MonotonicMappingLike = MappingLike<T> && std::derived_from<T, MonotonicMapping<T::count>>;
+concept MonotonicMappingLike = MappingLike<T> && std::derived_from<T, MonotonicMapping>;
 
 static_assert(std::is_abstract_v<Mapping<1>> && std::has_virtual_destructor_v<Mapping<1>>);
-static_assert(std::is_abstract_v<MonotonicMapping<1>> && std::has_virtual_destructor_v<MonotonicMapping<1>>);
+static_assert(std::is_abstract_v<MonotonicMapping> && std::has_virtual_destructor_v<MonotonicMapping>);
 static_assert(ValueObject<LinearMapping<0.0, 1.0, 1>>);

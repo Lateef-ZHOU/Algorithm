@@ -4,7 +4,6 @@
 #include <cmath>
 #include <cstddef>
 #include <limits>
-#include <memory>
 #include <optional>
 #include <span>
 #include <stdexcept>
@@ -77,8 +76,8 @@ protected:
 
     [[nodiscard]] virtual Evaluation evaluate(double x, const ParameterRanges &params) const = 0;
 
-    // 模型填满整个预测视图，第 i 项对应 x = i。
-    virtual void predict(std::span<double, SampleCount> values, const ParameterRanges &params) const = 0;
+    // 模型返回整行预测值，第 i 项对应 x = i。
+    [[nodiscard]] virtual std::array<double, SampleCount> predict(const ParameterRanges &params) const = 0;
 
     // x 为零基采样下标。直接在范围副本上迭代，候选被拒绝时恢复上一组值。
     [[nodiscard]] const ParameterRanges fit(std::span<const double, SampleCount> y, ParameterRanges ranges,
@@ -87,12 +86,8 @@ protected:
         if (y.size() < N || maxIter <= 0)
             return ranges;
 
-        const auto storage = std::make_unique_for_overwrite<double[]>(SampleCount);
-        const std::span<double, SampleCount> predicted{storage.get(), SampleCount};
-        const std::span<const double, SampleCount> predictedValues = predicted;
-        predict(predicted, ranges);
         double lambda = 1e-3;
-        double sse = sumSquaredError(y, predictedValues);
+        double sse = sumSquaredError(y, predict(ranges));
         for (int iter = 0; iter < maxIter; ++iter) {
             auto system = normalEquations(y, ranges, lambda);
             const auto delta = solve(system);
@@ -113,8 +108,7 @@ protected:
             }
 
             if (updated == N && changed) {
-                predict(predicted, ranges);
-                const double nextSse = sumSquaredError(y, predictedValues);
+                const double nextSse = sumSquaredError(y, predict(ranges));
                 if (nextSse < sse) {
                     const double improvement = (sse - nextSse) / (sse + 1e-30);
                     sse = nextSse;

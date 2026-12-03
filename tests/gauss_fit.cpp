@@ -22,12 +22,14 @@ public:
 private:
     static constexpr double infinity = std::numeric_limits<double>::infinity();
 
-    void predict(std::span<double, 5> values, const ParameterRanges &p) const override
+    std::array<double, 5> predict(const ParameterRanges &p) const override
     {
         const double slope = p[0].value();
         const double intercept = p[1].value();
+        std::array<double, 5> values;
         for (std::size_t i = 0; i < values.size(); ++i)
             values[i] = slope * static_cast<double>(i) + intercept;
+        return values;
     }
 
     Evaluation evaluate(double x, const ParameterRanges &p) const override
@@ -66,10 +68,12 @@ private:
         return value;
     }
 
-    void predict(std::span<double, 3> values, const ParameterRanges &p) const override
+    std::array<double, 3> predict(const ParameterRanges &p) const override
     {
         ++predictionCalls_;
-        std::ranges::fill(values, boundedValue(p));
+        std::array<double, 3> values;
+        values.fill(boundedValue(p));
+        return values;
     }
 
     Evaluation evaluate(double, const ParameterRanges &p) const override
@@ -88,10 +92,12 @@ public:
     const ParameterRanges params;
 
 private:
-    void predict(std::span<double, 3> values, const ParameterRanges &p) const override
+    std::array<double, 3> predict(const ParameterRanges &p) const override
     {
         const double value = p[0].value();
-        std::ranges::fill(values, value * value);
+        std::array<double, 3> values;
+        values.fill(value * value);
+        return values;
     }
 
     Evaluation evaluate(double, const ParameterRanges &p) const override

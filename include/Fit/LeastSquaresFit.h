@@ -92,7 +92,9 @@ protected:
     [[nodiscard]] const ParameterRanges fit(std::span<const double, SampleCount> y, ParameterRanges ranges,
                                             int maxIter = 50, double tol = 1e-6) const
     {
-        if (SampleCount < N || maxIter <= 0)
+        if constexpr (SampleCount < N)
+            return ranges;
+        if (maxIter <= 0)
             return ranges;
 
         LinAlg::ColumnVector<SampleCount> observed;

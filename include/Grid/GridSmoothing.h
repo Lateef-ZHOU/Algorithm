@@ -62,6 +62,15 @@ template<GridAxis Axis, std::size_t Window, Grid2DLike Grid>
     return result;
 }
 
+template<GridAxis Axis, std::size_t Window = 3, Grid2DLike Grid>
+    requires (Window > 0 && std::default_initializable<Grid>)
+[[nodiscard]] std::shared_ptr<const Grid> smoothAverage(const std::shared_ptr<const Grid> &source)
+{
+    LinAlg::RowVector<Window> weights;
+    std::ranges::fill(weights[0], 1.0);
+    return smoothAlong<Axis>(source, weights);
+}
+
 template<GridAxis Axis, std::size_t Window = 7, Grid2DLike Grid>
     requires (Window > 0 && std::default_initializable<Grid>)
 [[nodiscard]] std::shared_ptr<const Grid> smoothHann(const std::shared_ptr<const Grid> &source)

@@ -91,15 +91,19 @@ int main()
     (*lineValues)[1] = -3;
     const std::shared_ptr<const Line> line = lineValues;
     const RowVector<3> identity{0, 1, 0};
-    const auto rowIdentity = smoothAlong<GridAxis::Row>(line, RowVector<3>{2, 2, 2});
+    const auto rowAverage = smoothAverage<GridAxis::Row>(line);
+    const auto columnAverage = smoothAverage<GridAxis::Column>(line);
     const auto columnIdentity = smoothAlong<GridAxis::Column>(line, RowVector<3>{0, 4, 0});
-    const auto evenWindow = smoothAlong<GridAxis::Column>(line, RowVector<2>{1, 1});
-    if (!rowIdentity || !closeTo((*rowIdentity)[0], 7.0) || !closeTo((*rowIdentity)[1], -3.0)
+    const auto evenWindow = smoothAverage<GridAxis::Column, 2>(line);
+    static_assert(std::same_as<decltype(rowAverage), const std::shared_ptr<const Line>>);
+    if (!rowAverage || !closeTo((*rowAverage)[0], 7.0) || !closeTo((*rowAverage)[1], -3.0)
+        || !columnAverage || !closeTo((*columnAverage)[0], 11.0 / 3.0) || !closeTo((*columnAverage)[1], 1.0 / 3.0)
         || !columnIdentity || (*columnIdentity)[0] != 7.0 || (*columnIdentity)[1] != -3.0
         || !evenWindow || (*evenWindow)[0] != 7.0 || (*evenWindow)[1] != 2.0)
         return 3;
     const std::shared_ptr<const Line> noInput;
     if (smoothAlong<GridAxis::Row>(noInput, identity)
+        || smoothAverage<GridAxis::Row>(noInput)
         || smoothHann<GridAxis::Column>(noInput)
         || smoothGaussian<GridAxis::Row>(noInput)
         || smoothAlong<GridAxis::Row>(line, RowVector<3>{})

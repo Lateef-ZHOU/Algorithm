@@ -39,12 +39,12 @@
 
 ## 单轴网格平滑
 
-`GridSmoothing.h` 的 `smoothAlong<Axis>(source, weights)`、`smoothHann<Axis, Window>(source)` 和 `smoothGaussian<Axis, Window>(source)` 接收只读共享网格，返回具有相同具体类型的 `std::shared_ptr<const Grid>`。`GridAxis::Row` 固定列下标，沿行下标平滑。`GridAxis::Column` 固定行下标，沿列下标平滑。对功率谱，这两轴分别是距离和频率。每次调用用 OpenMP 按整行静态分配，线程数由运行时决定。
+`GridSmoothing.h` 的 `smoothAlong<Axis>(source, weights)` 接收只读共享网格和窗向量，返回具有相同具体类型的 `std::shared_ptr<const Grid>`。`smoothAverage<Axis, Window>()`、`smoothHann<Axis, Window>()` 和 `smoothGaussian<Axis, Window>()` 分别生成窗口，然后共用 `smoothAlong()`。`GridAxis::Row` 固定列下标，沿行下标平滑。`GridAxis::Column` 固定行下标，沿列下标平滑。对功率谱，这两轴分别是距离和频率。每次调用用 OpenMP 按整行静态分配，线程数由运行时决定。
 
-自定义权重用 `LinAlg::RowVector<Window>` 表示，按所选轴的下标顺序排列，第 `Window / 2` 项对应当前格点。Hann 用对称窗，默认 7 点。高斯默认 3 点，标准差取 `Window / 5.0` 个格点。权重由矩阵标量除法按和值归一化。输入为空指针或归一化失败时返回空指针。网格外使用最近端点，窗口长于所选轴时也适用。 [Hann 窗公式](https://www.mathworks.com/help/signal/ref/hann.html) · [高斯窗宽度](https://www.mathworks.com/matlabcentral/answers/406563-how-does-smoothdata-function-using-gaussian-method-define-the-standard-deviation-for-different-w#answer_326190)
+自定义权重用 `LinAlg::RowVector<Window>` 表示，按所选轴的下标顺序排列，第 `Window / 2` 项对应当前格点。均值默认 3 点，各点等权。Hann 用对称窗，默认 7 点。高斯默认 3 点，标准差取 `Window / 5.0` 个格点。权重由矩阵标量除法按和值归一化。输入为空指针或归一化失败时返回空指针。网格外使用最近端点，窗口长于所选轴时也适用。 [Hann 窗公式](https://www.mathworks.com/help/signal/ref/hann.html) · [高斯窗宽度](https://www.mathworks.com/matlabcentral/answers/406563-how-does-smoothdata-function-using-gaussian-method-define-the-standard-deviation-for-different-w#answer_326190)
 
 ```cpp
-const auto averaged = smoothAlong<GridAxis::Row>(source, LinAlg::RowVector<3>{1, 1, 1});
+const auto averaged = smoothAverage<GridAxis::Row>(source);
 const auto hann = smoothHann<GridAxis::Column>(averaged);
 const auto gaussian = smoothGaussian<GridAxis::Column>(averaged);
 ```

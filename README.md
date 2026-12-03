@@ -9,11 +9,11 @@
 
 ## 通用最小二乘拟合
 
-`LeastSquaresFit<N>` 提供 Levenberg–Marquardt 迭代。每个 `ParameterRange` 按下界、初值和上界构造，持有固定上下界和一个可更新的值。构造时校验区间并钳住初值，可用无穷表示无界。非法上下界抛出 `std::invalid_argument`，钳位后仍非有限的初值抛出 `std::domain_error`。拟合在按值传入的 `ParameterRanges` 上迭代，通过 `setValue()` 钳位并试写候选值。整组候选的误差改善后保留新值，拒绝候选时恢复旧值。拟合返回该 `const ParameterRanges`，目标序列以 `std::span` 在同步拟合期间借用，`x` 为零基采样下标。
+`LeastSquaresFit<N, SampleCount>` 提供 Levenberg–Marquardt 迭代。`N` 为参数个数，`SampleCount` 为观测点数，默认为 `std::dynamic_extent`。每个 `ParameterRange` 按下界、初值和上界构造，持有固定上下界和一个可更新的值。构造时校验区间并钳住初值，可用无穷表示无界。非法上下界抛出 `std::invalid_argument`，钳位后仍非有限的初值抛出 `std::domain_error`。拟合在按值传入的 `ParameterRanges` 上迭代，通过 `setValue()` 钳位并试写候选值。整组候选的误差改善后保留新值，拒绝候选时恢复旧值。拟合返回该 `const ParameterRanges`，目标序列以 `std::span` 在同步拟合期间借用，`x` 为零基采样下标。
 
-误差比较接收同样长度的观测与预测 `span`，定长视图共用样本数模板参数。每次拟合按观测数分配一份预测缓冲。每个模型实现纯虚函数 `predict()`，一次填满整行，第 `i` 项对应 `x = i`。构造正规方程时，`evaluate()` 逐点给出模型值和参数偏导。
+`fit()`、整行预测和误差比较共用类模板给出的 `SampleCount`。每次拟合按观测数分配一份预测缓冲。每个模型实现纯虚函数 `predict()`，一次填满整行，第 `i` 项对应 `x = i`。构造正规方程时，`evaluate()` 逐点给出模型值和参数偏导。
 
-`GaussianFit.h` 的 `GaussFit` 给出带常数本底的单峰高斯模型。高斯覆写 `predict()`，在循环外读取参数，并直接填入整行函数值。整行预测和组合求值共用指数表达式。预分析器用谱两端估计本底，用最高频点和半高宽给出初值。峰宽下界为 `1e-6` bin。范围对象拒绝非有限初值时，高斯直接返回预分析结果。结果以只读 `params` 提供。
+`GaussianFit.h` 的 `GaussFit<SampleCount>` 给出带常数本底的单峰高斯模型。构造时可从定长 `span` 推导点数，动态连续数据可借用为动态 `span`。高斯覆写 `predict()`，在循环外读取参数，并直接填入整行函数值。整行预测和组合求值共用指数表达式。预分析器用谱两端估计本底，用最高频点和半高宽给出初值。峰宽下界为 `1e-6` bin。范围对象拒绝非有限初值时，高斯直接返回预分析结果。结果以只读 `params` 提供。
 
 ## 静态轴映射与二维网格
 

@@ -7,8 +7,13 @@
 
 #include "LeastSquaresFit.h"
 
-class GaussFit final : public LeastSquaresFit<4>
+template<std::size_t SampleCount = std::dynamic_extent>
+class GaussFit final : public LeastSquaresFit<4, SampleCount>
 {
+    using Base = LeastSquaresFit<4, SampleCount>;
+    using typename Base::Evaluation;
+    using typename Base::ParameterRanges;
+
 public:
     struct Params
     {
@@ -19,11 +24,6 @@ public:
     };
 
     // 基类构造完成后再拟合，算值调用可派发到本层。
-    explicit GaussFit(const std::span<const double> &y, int maxIter = 50, double tol = 1e-6)
-        : params(fitGaussian(y, maxIter, tol)) {}
-
-    template<std::size_t SampleCount>
-        requires (SampleCount != std::dynamic_extent)
     explicit GaussFit(std::span<const double, SampleCount> y, int maxIter = 50, double tol = 1e-6)
         : params(fitGaussian(y, maxIter, tol)) {}
 
@@ -35,7 +35,7 @@ private:
         return std::exp(-0.5 * dx * dx);
     }
 
-    void predict(std::span<double> values, const ParameterRanges &ranges) const noexcept override
+    void predict(std::span<double, SampleCount> values, const ParameterRanges &ranges) const noexcept override
     {
         const double A = ranges[0].value();
         const double x0 = ranges[1].value();
@@ -55,7 +55,6 @@ private:
         return {signal + d.value(), {expv, signal * dx / width, signal * dx * dx / width, 1.0}};
     }
 
-    template<std::size_t SampleCount>
     [[nodiscard]] Params fitGaussian(std::span<const double, SampleCount> y, int maxIter, double tol) const
     {
         constexpr double infinity = std::numeric_limits<double>::infinity();
@@ -69,7 +68,7 @@ private:
                 {minWidth, w, infinity},
                 {-infinity, d, infinity}
             }};
-            const auto result = fit(y, ranges, maxIter, tol);
+            const auto result = Base::fit(y, ranges, maxIter, tol);
             return {result[0].value(), result[1].value(), result[2].value(), result[3].value()};
         } catch (const std::domain_error &) {
             // 预分析得到非有限初值时直接交回估计结果。
@@ -78,7 +77,7 @@ private:
     }
 
     // 初值估计：基底取两端均值，峰位/幅值取最大点，宽由半高全宽 / 2.3548 估。
-    [[nodiscard]] static Params estimateInitial(const std::span<const double> &y)
+    [[nodiscard]] static Params estimateInitial(std::span<const double, SampleCount> y)
     {
         Params p;
         if (y.empty()) return p;
@@ -112,5 +111,7 @@ private:
     }
 };
 
-static_assert(ValueObject<GaussFit::Params>);
-static_assert(StationaryObject<GaussFit>);
+GaussFit(std::span<const double>, int = 50, double = 1e-6) -> GaussFit<>;
+
+static_assert(ValueObject<GaussFit<>::Params>);
+static_assert(StationaryObject<GaussFit<>>);

@@ -116,7 +116,7 @@ int main()
         samples[i] = 3.0 + 80.0 * std::exp(-0.5 * x * x);
     }
     const auto original = samples;
-    const auto expected = [](const GaussFit::Params &p) {
+    const auto expected = [](const auto &p) {
         return std::abs(p.A - 80.0) < 1e-5 && std::abs(p.x0 - 12.3) < 1e-5
             && std::abs(p.w - 2.4) < 1e-5 && std::abs(p.d - 3.0) < 1e-5;
     };
@@ -124,6 +124,9 @@ int main()
     const GaussFit fromFixedSpan{std::span<const double, sampleCount>{samples}};
     const std::vector<double> dynamic(samples.begin(), samples.end());
     const GaussFit fromVector(dynamic);
+    static_assert(std::same_as<decltype(fromFixedSpan), const GaussFit<sampleCount>>);
+    static_assert(std::same_as<decltype(fromVector), const GaussFit<>>);
+    static_assert(!std::constructible_from<GaussFit<sampleCount>, std::span<const double, sampleCount + 1>>);
     std::vector<double> padded{-1e20};
     padded.insert(padded.end(), samples.begin(), samples.end());
     padded.push_back(1e20);

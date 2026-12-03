@@ -13,8 +13,8 @@
 
 #include "ObjectPolicy.h"
 
-// 参数顺序由模型定义，迭代器只处理 N 个系数和固定的逐项上下界。
-template<std::size_t N>
+// N 是参数个数，SampleCount 是观测点数，参数顺序由模型定义。
+template<std::size_t N, std::size_t SampleCount = std::dynamic_extent>
     requires (N > 0)
 class LeastSquaresFit
 {
@@ -78,16 +78,9 @@ protected:
     [[nodiscard]] virtual Evaluation evaluate(double x, const ParameterRanges &params) const = 0;
 
     // 模型填满整个预测视图，第 i 项对应 x = i。
-    virtual void predict(std::span<double> values, const ParameterRanges &params) const = 0;
+    virtual void predict(std::span<double, SampleCount> values, const ParameterRanges &params) const = 0;
 
     // x 为零基采样下标。直接在范围副本上迭代，候选被拒绝时恢复上一组值。
-    [[nodiscard]] const ParameterRanges fit(const std::span<const double> &y, const ParameterRanges &ranges,
-                                            int maxIter = 50, double tol = 1e-6) const
-    {
-        return fit<std::dynamic_extent>(y, ranges, maxIter, tol);
-    }
-
-    template<std::size_t SampleCount>
     [[nodiscard]] const ParameterRanges fit(std::span<const double, SampleCount> y, ParameterRanges ranges,
                                             int maxIter = 50, double tol = 1e-6) const
     {
@@ -141,7 +134,6 @@ protected:
     }
 
 private:
-    template<std::size_t SampleCount>
     [[nodiscard]] static double sumSquaredError(std::span<const double, SampleCount> observed,
                                                 std::span<const double, SampleCount> predicted) noexcept
     {
@@ -153,7 +145,8 @@ private:
         return sse;
     }
 
-    [[nodiscard]] Matrix normalEquations(std::span<const double> y, const ParameterRanges &params, double lambda) const
+    [[nodiscard]] Matrix normalEquations(std::span<const double, SampleCount> y,
+                                         const ParameterRanges &params, double lambda) const
     {
         Matrix system{};
         for (std::size_t i = 0; i < y.size(); ++i) {

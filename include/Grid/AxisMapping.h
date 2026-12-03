@@ -134,7 +134,7 @@ namespace MappingDetail
 {
 // 通过基类指针的模板推导识别线性轴。
 template<double Start, double Step, std::size_t Count>
-constexpr std::true_type isLinear(const LinearMapping<Start, Step, Count> *) noexcept { return {}; }
+void isLinear(const LinearMapping<Start, Step, Count> *) noexcept;
 }
 
 template<class T>

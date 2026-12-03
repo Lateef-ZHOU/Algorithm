@@ -9,7 +9,7 @@
 #include <memory>
 #include <span>
 
-using LinAlg::Vec3;
+using LinAlg::RowVector;
 
 namespace
 {
@@ -48,8 +48,8 @@ int main()
     using Frequency = LinearMapping<80.0, 1.0, count>;
     using Grid = TestGrid<Range, Frequency>;
     using GridPtr = std::shared_ptr<const Grid>;
-    using RowPass = void (*)(const Grid &, std::span<double, Range::count * Frequency::count>, const Vec3 &);
-    using ColumnPass = GridPtr (*)(std::span<const double>, const Vec3 &);
+    using RowPass = void (*)(const Grid &, std::span<double, Range::count * Frequency::count>, const RowVector<3> &);
+    using ColumnPass = GridPtr (*)(std::span<const double>, const RowVector<3> &);
     static_assert(std::same_as<decltype(&GridSmoothingDetail::smoothAlongRows<Grid>), RowPass>);
     static_assert(std::same_as<decltype(&GridSmoothingDetail::smoothAlongColumns<Grid>), ColumnPass>);
 
@@ -59,7 +59,7 @@ int main()
     const GridPtr source = values;
 
     const auto constructionsBeforeSmoothing = Grid::constructions;
-    const auto smoothed = smoothGrid(source, Vec3{1, 2, 4}, Vec3{3, 1, 2});
+    const auto smoothed = smoothGrid(source, RowVector<3>{1, 2, 4}, RowVector<3>{3, 1, 2});
     static_assert(std::same_as<decltype(smoothed), const GridPtr>);
     if (!smoothed || smoothed == source || Grid::constructions != constructionsBeforeSmoothing + 1)
         return 1;
@@ -84,8 +84,8 @@ int main()
     (*lineValues)[0] = 7;
     (*lineValues)[1] = -3;
     const std::shared_ptr<const Line> line = lineValues;
-    const Vec3 identity{0, 1, 0};
-    const auto identityResult = smoothGrid(line, Vec3{2, 2, 2}, Vec3{0, 4, 0});
+    const RowVector<3> identity{0, 1, 0};
+    const auto identityResult = smoothGrid(line, RowVector<3>{2, 2, 2}, RowVector<3>{0, 4, 0});
     if (!(identityResult && std::abs((*identityResult)[0] - 7.0) <= 1e-12
           && std::abs((*identityResult)[1] + 3.0) <= 1e-12))
         return 3;
@@ -94,9 +94,9 @@ int main()
     if (GridSmoothingDetail::smoothAlongColumns<Line>({}, identity)
         || GridSmoothingDetail::smoothAlongColumns<Line>(shortInput, identity)
         || smoothGrid(noInput, identity, identity)
-        || smoothGrid(line, Vec3{}, identity)
-        || !smoothGrid(line, identity, Vec3{1, -1, 1})
-        || !smoothGrid(line, identity, Vec3{1, 1, std::numeric_limits<double>::infinity()}))
+        || smoothGrid(line, RowVector<3>{}, identity)
+        || !smoothGrid(line, identity, RowVector<3>{1, -1, 1})
+        || !smoothGrid(line, identity, RowVector<3>{1, 1, std::numeric_limits<double>::infinity()}))
         return 4;
 }
 

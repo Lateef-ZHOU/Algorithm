@@ -159,9 +159,9 @@ static_assert(FlatAxis{}.indexAt(-1.0) == 0.0 && FlatAxis{}.indexAt(0.0) == 0.0
 static_assert(FlatAxis{}.interpolate(0.5) == 0.0);
 }
 
-static_assert(std::is_same_v<decltype(LinAlg::Mat3{} / 2.0), std::optional<LinAlg::Mat3>>);
+static_assert(std::is_same_v<decltype(LinAlg::SquareMatrix<3>{} / 2.0), std::optional<LinAlg::Matrix<3, 3>>>);
 static_assert([] {
-    constexpr LinAlg::Mat3 matrix{0, -2, 4, 6, -8, 10, 12, -14, 16};
+    constexpr LinAlg::SquareMatrix<3> matrix{0, -2, 4, 6, -8, 10, 12, -14, 16};
     if (matrix / 0.0 || matrix / -0.0 || matrix / 0.5e-12 || matrix / -0.5e-12)
         return false;
     for (const double divisor : {2.0, -2.0, 1e-12, -1e-12}) {
@@ -171,7 +171,7 @@ static_assert([] {
             for (int c = 0; c < 3; ++c)
                 if ((*result)(r, c) != matrix(r, c) / divisor) return false;
     }
-    const auto zero = LinAlg::Mat3::Zeros() / 2.0;
+    const auto zero = LinAlg::SquareMatrix<3>{} / 2.0;
     return zero && (*zero)(0, 0) == 0.0 && noexcept(matrix / 2.0);
 }());
 static_assert([] {
@@ -185,65 +185,65 @@ static_assert([] {
         && noexcept(identity.inverseRotation()) && noexcept(identity * inverse);
 }());
 static_assert(std::is_same_v<decltype(SO3::Identity()), SO3>);
-static_assert(std::is_base_of_v<LinAlg::Mat3, SO3>);
-static_assert(std::is_convertible_v<SO3*, LinAlg::Mat3*>);
-static_assert(std::is_convertible_v<const SO3&, const LinAlg::Mat3&>);
+static_assert(std::is_base_of_v<LinAlg::SquareMatrix<3>, SO3>);
+static_assert(std::is_convertible_v<SO3*, LinAlg::SquareMatrix<3>*>);
+static_assert(std::is_convertible_v<const SO3&, const LinAlg::SquareMatrix<3>&>);
 template<class T> concept PublicMatrixMutation = requires(T &v) { v(0, 0) = 2.0; };
 static_assert(!PublicMatrixMutation<SO3>);
-static_assert(!PublicMatrixMutation<LinAlg::Mat3>);
-template<class T> concept WritableX = requires(T &v) { v.x() = 1.0; };
-template<class T> concept WritableY = requires(T &v) { v.y() = 1.0; };
-template<class T> concept WritableZ = requires(T &v) { v.z() = 1.0; };
-static_assert(!WritableX<LinAlg::Vec3> && !WritableY<LinAlg::Vec3> && !WritableZ<LinAlg::Vec3>);
-static_assert(std::is_copy_assignable_v<LinAlg::Mat3> && std::is_move_assignable_v<LinAlg::Mat3>);
-static_assert(std::is_copy_assignable_v<LinAlg::Vec3> && std::is_move_assignable_v<LinAlg::Vec3>);
+template<class T> concept PublicRowMutation = requires(T &v) { v[0][0] = 2.0; };
+static_assert(!PublicRowMutation<SO3> && PublicRowMutation<LinAlg::SquareMatrix<3>>);
+static_assert(std::is_same_v<LinAlg::RowVector<3>, LinAlg::Matrix<1, 3>>);
+static_assert(std::is_same_v<LinAlg::ColumnVector<3>, LinAlg::Matrix<3, 1>>);
+static_assert(!PublicMatrixMutation<LinAlg::SquareMatrix<3>>);
+static_assert(std::is_copy_assignable_v<LinAlg::SquareMatrix<3>> && std::is_move_assignable_v<LinAlg::SquareMatrix<3>>);
+static_assert(std::is_copy_assignable_v<LinAlg::ColumnVector<3>> && std::is_move_assignable_v<LinAlg::ColumnVector<3>>);
 static_assert([] {
-    LinAlg::Vec3 v;
-    v = LinAlg::Vec3{1, 2, 3};
-    return v.x() == 1 && v.y() == 2 && v.z() == 3;
+    LinAlg::ColumnVector<3> v;
+    v = LinAlg::ColumnVector<3>{1, 2, 3};
+    return v(0, 0) == 1 && v(1, 0) == 2 && v(2, 0) == 3;
 }());
 static_assert(std::is_same_v<decltype(SO3{} * SO3{}), SO3>);
-static_assert(std::is_same_v<decltype(SO3{} * LinAlg::Mat3{}), LinAlg::Mat3>);
-static_assert(std::is_same_v<decltype(LinAlg::Mat3{} * SO3{}), LinAlg::Mat3>);
-static_assert(std::is_same_v<decltype(SO3{} * 2.0), LinAlg::Mat3>);
-static_assert(std::is_same_v<decltype(SO3{} + SO3{}), LinAlg::Mat3>);
-static_assert(std::is_same_v<decltype(SO3{} - SO3{}), LinAlg::Mat3>);
-static_assert(std::is_same_v<decltype(SO3{}.transpose()), LinAlg::Mat3>);
-static_assert(!std::is_assignable_v<SO3&, LinAlg::Mat3>);
+static_assert(std::is_same_v<decltype(SO3{} * LinAlg::SquareMatrix<3>{}), LinAlg::Matrix<3, 3>>);
+static_assert(std::is_same_v<decltype(LinAlg::SquareMatrix<3>{} * SO3{}), LinAlg::Matrix<3, 3>>);
+static_assert(std::is_same_v<decltype(SO3{} * 2.0), LinAlg::Matrix<3, 3>>);
+static_assert(std::is_same_v<decltype(SO3{} + SO3{}), LinAlg::Matrix<3, 3>>);
+static_assert(std::is_same_v<decltype(SO3{} - SO3{}), LinAlg::Matrix<3, 3>>);
+static_assert(std::is_same_v<decltype(SO3{}.transpose()), LinAlg::Matrix<3, 3>>);
+static_assert(!std::is_assignable_v<SO3&, LinAlg::SquareMatrix<3>>);
 static_assert([] {
     constexpr SO3 rotation;
-    const LinAlg::Mat3 &borrowed = rotation;
-    LinAlg::Mat3 copy = rotation;
-    copy = LinAlg::Mat3::Zeros();
+    const LinAlg::SquareMatrix<3> &borrowed = rotation;
+    LinAlg::SquareMatrix<3> copy = rotation;
+    copy = LinAlg::SquareMatrix<3>{};
     SO3 assigned;
     assigned = rotation.inverseRotation();
-    return &borrowed == static_cast<const LinAlg::Mat3*>(&rotation)
+    return &borrowed == static_cast<const LinAlg::SquareMatrix<3>*>(&rotation)
         && copy(0, 0) == 0 && rotation(0, 0) == 1 && assigned(0, 0) == 1
         && (rotation * 2.0)(0, 0) == 2 && (rotation + rotation)(0, 0) == 2;
 }());
-static_assert(std::is_same_v<decltype(SO3::exp(LinAlg::Vec3{})), SO3>);
-static_assert(noexcept(SO3::exp(LinAlg::Vec3{})));
-static_assert(noexcept(SO3::fromApprox(LinAlg::Mat3{})));
-static_assert(noexcept(SO3::nearestRotation(LinAlg::Mat3{})));
-static_assert(noexcept(SO3::logRotation(LinAlg::Mat3{})));
+static_assert(std::is_same_v<decltype(SO3::exp(LinAlg::ColumnVector<3>{})), SO3>);
+static_assert(noexcept(SO3::exp(LinAlg::ColumnVector<3>{})));
+static_assert(noexcept(SO3::fromApprox(LinAlg::SquareMatrix<3>{})));
+static_assert(noexcept(SO3::nearestRotation(LinAlg::SquareMatrix<3>{})));
+static_assert(noexcept(SO3::logRotation(LinAlg::SquareMatrix<3>{})));
 // 私有数组存储不能被外部转换或直接访问。
-static_assert(std::is_base_of_v<std::array<double, 3>, LinAlg::Vec3>);
-static_assert(!std::is_convertible_v<LinAlg::Vec3 *, std::array<double, 3> *>);
+static_assert(std::is_base_of_v<std::array<double, 3>, LinAlg::ColumnVector<3>>);
+static_assert(!std::is_convertible_v<LinAlg::ColumnVector<3> *, std::array<double, 3> *>);
 template<class T>
 concept PublicArrayAccess = requires(T &v) { v[0]; v.data(); v.fill(0.0); };
-static_assert(!PublicArrayAccess<LinAlg::Vec3>);
-static_assert(std::is_base_of_v<std::array<double, 9>, LinAlg::Mat3>);
-static_assert(!std::is_convertible_v<LinAlg::Mat3 *, std::array<double, 9> *>);
-static_assert(!PublicArrayAccess<LinAlg::Mat3>);
+static_assert(!PublicArrayAccess<LinAlg::ColumnVector<3>>);
+static_assert(std::is_base_of_v<std::array<double, 9>, LinAlg::SquareMatrix<3>>);
+static_assert(!std::is_convertible_v<LinAlg::SquareMatrix<3> *, std::array<double, 9> *>);
+static_assert(!PublicArrayAccess<LinAlg::SquareMatrix<3>>);
 static_assert([] {
-    constexpr LinAlg::Vec3 v(2, -4, 6);
+    constexpr LinAlg::ColumnVector<3> v(2, -4, 6);
     constexpr auto positive = v / 2, negative = v / -2;
-    if (!positive || !negative || positive->x() != 1 || positive->y() != -2 || positive->z() != 3
-        || negative->x() != -1 || negative->y() != 2 || negative->z() != -3) return false;
+    if (!positive || !negative || positive->operator()(0, 0) != 1 || positive->operator()(1, 0) != -2 || positive->operator()(2, 0) != 3
+        || negative->operator()(0, 0) != -1 || negative->operator()(1, 0) != 2 || negative->operator()(2, 0) != -3) return false;
     if (v / 0.0 || v / -0.0 || v / 0.5e-12 || v / -0.5e-12
         || !(v / 1e-12) || !(v / -1e-12)) return false;
-    constexpr LinAlg::Mat3 a(1, -2, 3, -4, 5, -6, 7, -8, 9);
-    constexpr LinAlg::Mat3 b(9, 8, -7, 6, -5, 4, -3, 2, 1);
+    constexpr LinAlg::SquareMatrix<3> a(1, -2, 3, -4, 5, -6, 7, -8, 9);
+    constexpr LinAlg::SquareMatrix<3> b(9, 8, -7, 6, -5, 4, -3, 2, 1);
     constexpr auto sum = a + b, difference = a - b;
     for (int r = 0; r < 3; ++r)
         for (int c = 0; c < 3; ++c)
@@ -252,32 +252,31 @@ static_assert([] {
 }());
 // 真正常量求值，防止只标 constexpr 却仍依赖运行期调用。
 static_assert([] {
-    constexpr LinAlg::Vec3 a(1, 2, 3), b(4, 5, 6);
-    constexpr auto sum = a + b, difference = a - b, negated = -a, scaled = a * 2;
-    constexpr auto crossed = LinAlg::Vec3::cross(a, b);
-    constexpr LinAlg::Mat3 m(1, 2, 3, 0, 1, 4, 5, 6, 0);
-    constexpr auto product = m * LinAlg::Mat3::Identity(), transpose = m.transpose(), twice = m * 2;
-    auto mutableMatrix = LinAlg::Mat3::Zeros();
-    mutableMatrix = LinAlg::Mat3{0, 0, 0, 0, 0, 7, 0, 0, 0};
-    return LinAlg::Vec3{}.norm2() == 0 && LinAlg::Vec3::Zeros().x() == 0
-        && sum.x() == 5 && difference.y() == -3 && negated.z() == -3 && scaled.z() == 6
-        && crossed.x() == -3 && LinAlg::Vec3::dot(a, b) == 32 && a.norm2() == 14
-        && LinAlg::Mat3{}(0, 0) == 0 && product(1, 2) == 4 && transpose(2, 1) == 4
+    constexpr LinAlg::ColumnVector<3> a(1, 2, 3), b(4, 5, 6);
+    constexpr auto sum = a + b, difference = a - b, scaled = a * 2;
+    constexpr LinAlg::SquareMatrix<3> m(1, 2, 3, 0, 1, 4, 5, 6, 0);
+    constexpr auto product = m * LinAlg::SquareMatrix<3>::Identity(), transpose = m.transpose(), twice = m * 2;
+    auto mutableMatrix = LinAlg::SquareMatrix<3>{};
+    mutableMatrix = LinAlg::SquareMatrix<3>{0, 0, 0, 0, 0, 7, 0, 0, 0};
+    return LinAlg::norm2(LinAlg::ColumnVector<3>{}) == 0 && LinAlg::ColumnVector<3>{}(0, 0) == 0
+        && sum(0, 0) == 5 && difference(1, 0) == -3 && scaled(2, 0) == 6
+        && LinAlg::dot(a, b) == 32 && LinAlg::norm2(a) == 14
+        && LinAlg::SquareMatrix<3>{}(0, 0) == 0 && product(1, 2) == 4 && transpose(2, 1) == 4
         && twice(2, 1) == 12 && m.determinant() == 1 && mutableMatrix(1, 2) == 7;
 }());
 static_assert([] {
-    const LinAlg::Vec3 v(1, 2, 3);
-    const LinAlg::Mat3 m;
-    LinAlg::Mat3 writable;
-    return noexcept(LinAlg::Vec3{}) && noexcept(LinAlg::Vec3(1, 2, 3))
-        && noexcept(v.x()) && noexcept(v.y()) && noexcept(v.z()) && noexcept(LinAlg::Vec3::Zeros())
-        && noexcept(v + v) && noexcept(v - v) && noexcept(-v) && noexcept(v * 2)
-        && noexcept(LinAlg::Vec3::dot(v, v)) && noexcept(LinAlg::Vec3::cross(v, v))
-        && noexcept(v.norm2()) && noexcept(v.norm()) && noexcept(LinAlg::Mat3{})
-        && noexcept(LinAlg::Mat3(1, 2, 3, 4, 5, 6, 7, 8, 9))
+    const LinAlg::ColumnVector<3> v(1, 2, 3);
+    const LinAlg::SquareMatrix<3> m;
+    LinAlg::SquareMatrix<3> writable;
+    return noexcept(LinAlg::ColumnVector<3>{}) && noexcept(LinAlg::ColumnVector<3>(1, 2, 3))
+        && noexcept(v(0, 0)) && noexcept(v(1, 0)) && noexcept(v(2, 0)) && noexcept(LinAlg::ColumnVector<3>{})
+        && noexcept(v + v) && noexcept(v - v) && noexcept(v * 2)
+        && noexcept(LinAlg::dot(v, v))
+        && noexcept(LinAlg::norm2(v)) && noexcept(LinAlg::norm(v)) && noexcept(LinAlg::SquareMatrix<3>{})
+        && noexcept(LinAlg::SquareMatrix<3>(1, 2, 3, 4, 5, 6, 7, 8, 9))
         && noexcept(m(0, 0)) && noexcept(writable(0, 0)) && noexcept(m * m) && noexcept(m * 2)
         && noexcept(m.transpose()) && noexcept(m.determinant()) && noexcept(m.inverse())
-        && noexcept(LinAlg::Mat3::Identity()) && noexcept(LinAlg::Mat3::Zeros());
+        && noexcept(LinAlg::SquareMatrix<3>::Identity()) && noexcept(LinAlg::SquareMatrix<3>{});
 }());
 
 int main()
@@ -288,37 +287,34 @@ int main()
             return 14;
 
     // 向量只存分量；有效静风与缺测由 optional 区分。
-    const auto zero = [](const LinAlg::Vec3 &v) { return v.x() == 0 && v.y() == 0 && v.z() == 0; };
-    static_assert(sizeof(LinAlg::Vec3) == sizeof(std::array<double, 3>));
-    static_assert(!std::is_constructible_v<bool, LinAlg::Vec3>);
-    const LinAlg::Vec3 defaultVector;
-    if (!zero(defaultVector) || !zero(LinAlg::Vec3::Zeros())) return 15;
-    const LinAlg::Vec3 a(1, 2, 3), b(4, 5, 6);
-    const auto sum = a + b, difference = a - b, negated = -a;
+    const auto zero = [](const LinAlg::ColumnVector<3> &v) { return v(0, 0) == 0 && v(1, 0) == 0 && v(2, 0) == 0; };
+    static_assert(sizeof(LinAlg::ColumnVector<3>) == sizeof(std::array<double, 3>));
+    static_assert(!std::is_constructible_v<bool, LinAlg::ColumnVector<3>>);
+    const LinAlg::ColumnVector<3> defaultVector;
+    if (!zero(defaultVector) || !zero(LinAlg::ColumnVector<3>{})) return 15;
+    const LinAlg::ColumnVector<3> a(1, 2, 3), b(4, 5, 6);
+    const auto sum = a + b, difference = a - b;
     const auto scaled = a * 2.0;
-    const auto cross = LinAlg::Vec3::cross(a, b);
-    if (sum.x() != 5 || sum.y() != 7 || sum.z() != 9
-        || difference.x() != -3 || difference.y() != -3 || difference.z() != -3
-        || negated.x() != -1 || negated.y() != -2 || negated.z() != -3
-        || scaled.x() != 2 || scaled.y() != 4 || scaled.z() != 6
-        || cross.x() != -3 || cross.y() != 6 || cross.z() != -3
-        || LinAlg::Vec3::dot(a, b) != 32 || a.norm2() != 14
-        || std::abs(a.norm() - std::sqrt(14.0)) > 1e-12) return 16;
+    if (sum(0, 0) != 5 || sum(1, 0) != 7 || sum(2, 0) != 9
+        || difference(0, 0) != -3 || difference(1, 0) != -3 || difference(2, 0) != -3
+        || scaled(0, 0) != 2 || scaled(1, 0) != 4 || scaled(2, 0) != 6
+        || LinAlg::dot(a, b) != 32 || LinAlg::norm2(a) != 14
+        || std::abs(LinAlg::norm(a) - std::sqrt(14.0)) > 1e-12) return 16;
     // 非对称矩阵覆盖行优先索引、乘法、转置和求逆，避免对角矩阵掩盖行列颠倒。
-    const LinAlg::Mat3 matrix(1, 2, 3, 0, 1, 4, 5, 6, 0);
-    const LinAlg::Mat3 other(2, 0, 1, 1, 3, 0, 0, 2, 4);
-    const LinAlg::Mat3 productExpected(4, 12, 13, 1, 11, 16, 16, 18, 5);
-    const LinAlg::Mat3 inverseExpected(-24, 18, 5, 20, -15, -4, -5, 4, 1);
+    const LinAlg::SquareMatrix<3> matrix(1, 2, 3, 0, 1, 4, 5, 6, 0);
+    const LinAlg::SquareMatrix<3> other(2, 0, 1, 1, 3, 0, 0, 2, 4);
+    const LinAlg::SquareMatrix<3> productExpected(4, 12, 13, 1, 11, 16, 16, 18, 5);
+    const LinAlg::SquareMatrix<3> inverseExpected(-24, 18, 5, 20, -15, -4, -5, 4, 1);
     const auto product = matrix * other;
     const auto transposed = matrix.transpose();
     const auto scaledMatrix = matrix * -2.0;
     const auto zeroProduct = matrix * 0.0;
     const auto inverse = matrix.inverse();
-    static_assert(std::is_same_v<decltype(matrix.inverse()), std::optional<LinAlg::Mat3>>);
+    static_assert(std::is_same_v<decltype(matrix.inverse()), std::optional<LinAlg::SquareMatrix<3>>>);
     if (!inverse) return 20;
     const auto identity = matrix * *inverse;
-    const LinAlg::Mat3 defaultMatrix;
-    const auto zeroMatrix = LinAlg::Mat3::Zeros();
+    const LinAlg::SquareMatrix<3> defaultMatrix;
+    const auto zeroMatrix = LinAlg::SquareMatrix<3>{};
     if (matrix.determinant() != 1) return 20;
     for (int row = 0; row < 3; ++row) {
         for (int col = 0; col < 3; ++col) {
@@ -328,29 +324,29 @@ int main()
                 || transposed(row, col) != matrix(col, row)
                 || (*inverse)(row, col) != inverseExpected(row, col)
                 || identity(row, col) != (row == col ? 1.0 : 0.0)
-                || LinAlg::Mat3::Identity()(row, col) != identity(row, col)) return 21;
+                || LinAlg::SquareMatrix<3>::Identity()(row, col) != identity(row, col)) return 21;
         }
     }
     auto writable = matrix;
-    writable = LinAlg::Mat3{1, 2, 3, 0, 1, 9, 5, 6, 0};
+    writable = LinAlg::SquareMatrix<3>{1, 2, 3, 0, 1, 9, 5, 6, 0};
     if (writable(1, 2) != 9 || matrix(1, 2) != 4 || writable(2, 1) != 6) return 22;
     // 零矩阵和非零奇异矩阵都是正常矩阵，只是不存在逆。
-    const LinAlg::Mat3 singular(1, 2, 3, 2, 4, 6, 0, 0, 0);
+    const LinAlg::SquareMatrix<3> singular(1, 2, 3, 2, 4, 6, 0, 0, 0);
     if (zeroMatrix.inverse() || singular.inverse()) return 23;
-    const LinAlg::Mat3 nearSingular(1, 0, 0, 0, 1, 0, 0, 0, 1e-16);
+    const LinAlg::SquareMatrix<3> nearSingular(1, 0, 0, 0, 1, 0, 0, 0, 1e-16);
     if (nearSingular.inverse()) return 24;
     writable = matrix;
     if (writable(1, 2) != 4) return 25;
     // 旋转求逆保留 SO3 类型，通用矩阵求逆仍返回 optional。
-    const auto rotation = SO3::exp(LinAlg::Vec3(0.2, -0.3, 0.4));
+    const auto rotation = SO3::exp(LinAlg::ColumnVector<3>(0.2, -0.3, 0.4));
     static_assert(std::is_same_v<decltype(rotation.inverseRotation()), SO3>);
-    static_assert(std::is_same_v<decltype(rotation.inverse()), std::optional<LinAlg::Mat3>>);
+    static_assert(std::is_same_v<decltype(rotation.inverse()), std::optional<LinAlg::SquareMatrix<3>>>);
     const auto cancelledRotation = rotation * rotation.inverseRotation();
     for (int row = 0; row < 3; ++row)
         for (int col = 0; col < 3; ++col)
             if (std::abs(cancelledRotation(row, col) - (row == col ? 1.0 : 0.0)) > 1e-12) return 28;
     // 与改写前的逐元素迭代比对，包含求逆失败及 32 次迭代仍未收敛的输入。
-    const auto previousIteration = [](LinAlg::Mat3 R) {
+    const auto previousIteration = [](LinAlg::SquareMatrix<3> R) {
         for (int it = 0; it < 32; ++it) {
             const auto inv = R.inverse();
             if (!inv) break;
@@ -362,16 +358,16 @@ int main()
                     nextValues[r * 3 + c] = 0.5 * (R(r, c) + transposedInv(r, c));
                     diff += std::abs(nextValues[r * 3 + c] - R(r, c));
                 }
-            R = LinAlg::Mat3{nextValues[0], nextValues[1], nextValues[2],
+            R = LinAlg::SquareMatrix<3>{nextValues[0], nextValues[1], nextValues[2],
                              nextValues[3], nextValues[4], nextValues[5],
                              nextValues[6], nextValues[7], nextValues[8]};
             if (diff < 1e-12) break;
         }
         return R;
     };
-    const std::array inputs{matrix, singular, zeroMatrix, LinAlg::Mat3::Identity(),
-        LinAlg::Mat3(1e-14, 0, 0, 0, 1, 0, 0, 0, 1),
-        LinAlg::Mat3(-2, 0, 0, 0, 3, 0, 0, 0, 4)};
+    const std::array inputs{matrix, singular, zeroMatrix, LinAlg::SquareMatrix<3>::Identity(),
+        LinAlg::SquareMatrix<3>(1e-14, 0, 0, 0, 1, 0, 0, 0, 1),
+        LinAlg::SquareMatrix<3>(-2, 0, 0, 0, 3, 0, 0, 0, 4)};
     for (const auto &input : inputs) {
         const auto actual = SO3::nearestRotation(input), expected = previousIteration(input);
         for (int r = 0; r < 3; ++r)
@@ -379,10 +375,10 @@ int main()
                 if (actual(r, c) != expected(r, c)) return 29;
     }
     const auto recovered = SO3::logRotation(rotation);
-    if ((recovered - LinAlg::Vec3(0.2, -0.3, 0.4)).norm() > 1e-12
-        || !zero(SO3::logRotation(LinAlg::Mat3::Identity()))
-        || SO3::exp(LinAlg::Vec3(0.5e-12, 0, 0))(1, 2) != 0
-        || SO3::exp(LinAlg::Vec3(1e-12, 0, 0))(1, 2) != -std::sin(1e-12)) return 30;
+    if (LinAlg::norm(recovered - LinAlg::ColumnVector<3>(0.2, -0.3, 0.4)) > 1e-12
+        || !zero(SO3::logRotation(LinAlg::SquareMatrix<3>::Identity()))
+        || SO3::exp(LinAlg::ColumnVector<3>(0.5e-12, 0, 0))(1, 2) != 0
+        || SO3::exp(LinAlg::ColumnVector<3>(1e-12, 0, 0))(1, 2) != -std::sin(1e-12)) return 30;
     const double below = std::nextafter(1e-12, 0.0);
     if (a / below || a / -below) return 31;
     if (matrix / below || matrix / -below) return 48;
@@ -441,5 +437,8 @@ int main()
     constexpr LinAlg::SquareMatrix<2> singularSquare{{{{1, 2}, {2, 4}}}};
     constexpr LinAlg::SquareMatrix<2> tinyPivot{{{{1e-16, 0}, {0, 1}}}};
     static_assert(singularSquare.determinant() == 0 && tinyPivot.determinant() == 1e-16);
+    constexpr LinAlg::SquareMatrix<4> pivoted(0, 2, 1, 0, 2, 1, 0, 0,
+                                             1, 1, 1, 0, 0, 0, 0, 2);
+    static_assert(pivoted.determinant() == -6);
     return 0;
 }

@@ -9,7 +9,9 @@
 
 `Math/Matrix.h` 提供 `LinAlg::Matrix<Row, Col>`，以单个 `std::array<double, Row * Col>` 按行主序存储。编译期要求行列数均为正。矩阵默认初始化为零，可按行构造。左值矩阵的 `[row]` 借出该行的定长 `span`，通过 `[row][col]` 访问元素。同尺寸矩阵可逐元素加减，`matrix * scalar` 可数乘，结果均为 `Matrix<Row, Col>`。`matrix / scalar` 返回 `std::optional<Matrix<Row, Col>>`，除数绝对值小于 `1e-12` 时返回 `std::nullopt`。`Matrix<Row, Col>` 可乘 `Matrix<Col, RightCol>`，返回 `Matrix<Row, RightCol>`。`transpose()` 返回 `Matrix<Col, Row>`，原 `[row][col]` 的值位于结果的 `[col][row]`。`Math/LinearSystem.h` 的 `LinAlg::solve()` 按值接收 `Matrix<N, N + 1>`，最后一列为右端项。求解使用选主元的高斯消元，主元非有限或绝对值小于 `1e-15`、回代结果非有限时返回 `std::nullopt`。
 
-`LinAlg::SquareMatrix<N>` 继承 `Matrix<N, N>`，提供 `determinant()` 和 `cofactor(row, col)`。行列式用选主元消元计算，零主元时返回零。代数余子式取删去指定行和列后的行列式，并乘以 `(-1)^(row + col)`。行列下标从零开始，`1×1` 方阵的代数余子式为 `1`。
+`LinAlg::SquareMatrix<N>` 继承 `Matrix<N, N>`，提供单位矩阵、行列式、代数余子式和求逆。三阶及以下按余子式展开行列式，高阶用选主元消元。`cofactor(row, col)` 按零基下标删去指定行和列，再将子矩阵的行列式乘以 `(-1)^(row + col)`，`1×1` 方阵的代数余子式为 `1`。`inverse()` 用伴随矩阵求逆，行列式绝对值小于 `1e-15` 时返回空。
+
+`LinAlg::RowVector<N>` 和 `LinAlg::ColumnVector<N>` 分别是 `Matrix<1, N>` 和 `Matrix<N, 1>` 的别名。列向量的点积与范数由 `LinAlg::dot()`、`LinAlg::norm2()` 和 `LinAlg::norm()` 计算。`SO3` 公开继承 `SquareMatrix<3>`，直接访问分量使用只读的 `operator()(row, col)`。
 
 ## 通用最小二乘拟合
 
@@ -35,9 +37,9 @@
 
 ## 三点可分离平滑
 
-`GridSmoothing.h` 的 `smoothGrid(source, rowWeights, columnWeights)` 接受浮点二维网格的只读共享指针，输出同一网格类型的只读共享指针。距离方向对应行下标，频率方向对应列下标。第一遍沿行下标平滑，写入 `smoothGrid()` 独占的连续 `double` 堆缓冲。第二遍以 `std::span<const double>` 借读暂存数据，沿列下标平滑并构造与输入同类型的输出网格。两遍都用 OpenMP 按整行静态分配，线程数由 OpenMP 运行时决定。每轴的前、中、后权重在归一化前后均用 `LinAlg::Vec3` 表示，格点直接做三项乘加。网格外使用最近端点，因此一行或一列也可平滑。
+`GridSmoothing.h` 的 `smoothGrid(source, rowWeights, columnWeights)` 接受浮点二维网格的只读共享指针，输出同一网格类型的只读共享指针。距离方向对应行下标，频率方向对应列下标。第一遍沿行下标平滑，写入 `smoothGrid()` 独占的连续 `double` 堆缓冲。第二遍以 `std::span<const double>` 借读暂存数据，沿列下标平滑并构造与输入同类型的输出网格。两遍都用 OpenMP 按整行静态分配，线程数由 OpenMP 运行时决定。每轴的前、中、后权重用 `LinAlg::RowVector<3>` 表示，格点直接做三项乘加。网格外使用最近端点，因此一行或一列也可平滑。
 
-每轴权重用 `Vec3::operator/` 直接除以权重和。权重与计算结果的数值有效性由调用方负责。输入为空指针或 Vec3 除法未返回结果时，平滑返回空指针。
+每轴权重用矩阵标量除法直接除以权重和。权重与计算结果的数值有效性由调用方负责。输入为空指针或归一化失败时，平滑返回空指针。
 
 包含 `GridSmoothing.h` 的 CMake 目标需查找 OpenMP 的 CXX 组件，并在 `Lidar::Algorithm` 之外链接 `OpenMP::OpenMP_CXX`。
 

@@ -410,6 +410,14 @@ int main()
     static_assert(matrixDifference[0][0] == 3 && matrixDifference[0][1] == 6 && matrixDifference[0][2] == 9
         && matrixDifference[1][0] == 12 && matrixDifference[1][1] == 15 && matrixDifference[1][2] == 18);
 
+    constexpr auto quotient = left / -2.0;
+    static_assert(std::is_same_v<decltype(quotient), const std::optional<LinAlg::Matrix<2, 3>>>);
+    static_assert(quotient && (*quotient)[0][0] == -0.5 && (*quotient)[0][1] == -1.0 && (*quotient)[0][2] == -1.5
+        && (*quotient)[1][0] == -2.0 && (*quotient)[1][1] == -2.5 && (*quotient)[1][2] == -3.0);
+    static_assert(!(left / 0.0) && !(left / -0.0));
+    static_assert((left / 1e-12) && (left / -1e-12));
+    if (left / below || left / -below) return 55;
+
     constexpr LinAlg::Matrix<3, 4> right{{{{1, 2, 3, 4}, {5, 6, 7, 8}, {9, 10, 11, 12}}}};
     constexpr auto rectangularProduct = left * right;
     static_assert(std::is_same_v<decltype(rectangularProduct), const LinAlg::Matrix<2, 4>>);

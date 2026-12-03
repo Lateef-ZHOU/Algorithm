@@ -7,7 +7,7 @@
 
 链接 `Lidar::Algorithm` 的调用方可以沿用原来的短头文件名。直接使用编译器时，可把 `include/` 加入搜索路径并使用带目录的头文件名，例如 `<Fit/GaussianFit.h>`。
 
-`Math/Matrix.h` 提供 `LinAlg::Matrix<Row, Col>`，以单个 `std::array<double, Row * Col>` 按行主序存储。编译期要求行列数均为正。矩阵默认初始化为零，可按行构造。左值矩阵的 `[row]` 借出该行的定长 `span`，通过 `[row][col]` 访问元素。同尺寸矩阵可逐元素加减，`matrix * scalar` 可数乘，结果均为 `Matrix<Row, Col>`。`Matrix<Row, Col>` 可乘 `Matrix<Col, RightCol>`，返回 `Matrix<Row, RightCol>`。`Math/LinearSystem.h` 的 `LinAlg::solve()` 按值接收 `Matrix<N, N + 1>`，最后一列为右端项。求解使用选主元的高斯消元，主元非有限或绝对值小于 `1e-15`、回代结果非有限时返回 `std::nullopt`。
+`Math/Matrix.h` 提供 `LinAlg::Matrix<Row, Col>`，以单个 `std::array<double, Row * Col>` 按行主序存储。编译期要求行列数均为正。矩阵默认初始化为零，可按行构造。左值矩阵的 `[row]` 借出该行的定长 `span`，通过 `[row][col]` 访问元素。同尺寸矩阵可逐元素加减，`matrix * scalar` 可数乘，结果均为 `Matrix<Row, Col>`。`matrix / scalar` 返回 `std::optional<Matrix<Row, Col>>`，除数绝对值小于 `1e-12` 时返回 `std::nullopt`。`Matrix<Row, Col>` 可乘 `Matrix<Col, RightCol>`，返回 `Matrix<Row, RightCol>`。`Math/LinearSystem.h` 的 `LinAlg::solve()` 按值接收 `Matrix<N, N + 1>`，最后一列为右端项。求解使用选主元的高斯消元，主元非有限或绝对值小于 `1e-15`、回代结果非有限时返回 `std::nullopt`。
 
 ## 通用最小二乘拟合
 

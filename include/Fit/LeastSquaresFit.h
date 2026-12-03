@@ -103,27 +103,24 @@ protected:
         for (int iter = 0; iter < maxIter; ++iter) {
             auto [coefficients, rhs] = normalEquations(observed, evaluate(ranges), lambda);
             const auto delta = LinAlg::solveByPivotedGaussianElimination(std::move(coefficients), std::move(rhs));
-            if (!delta) {
-                lambda *= 10.0;
-                continue;
-            }
+            if (delta) {
+                auto candidate = ranges;
+                std::size_t i = 0;
+                while (i < N && candidate[i].applyDelta((*delta)(i, 0)))
+                    ++i;
 
-            auto candidate = ranges;
-            std::size_t i = 0;
-            while (i < N && candidate[i].applyDelta((*delta)(i, 0)))
-                ++i;
-
-            if (i == N) {
-                const double nextSse = LinAlg::norm2(observed - predict(candidate));
-                if (nextSse < sse) {
-                    for (std::size_t index = 0; index < N; ++index)
-                        ranges[index].setValue(candidate[index]);
-                    const double improvement = (sse - nextSse) / sse;
-                    if (improvement < tol)
-                        break;
-                    sse = nextSse;
-                    lambda *= 0.1;
-                    continue;
+                if (i == N) {
+                    const double nextSse = LinAlg::norm2(observed - predict(candidate));
+                    if (nextSse < sse) {
+                        for (std::size_t index = 0; index < N; ++index)
+                            ranges[index].setValue(candidate[index]);
+                        const double improvement = (sse - nextSse) / sse;
+                        if (improvement < tol)
+                            break;
+                        sse = nextSse;
+                        lambda *= 0.1;
+                        continue;
+                    }
                 }
             }
 

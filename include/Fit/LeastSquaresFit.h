@@ -9,6 +9,7 @@
 #include <type_traits>
 
 #include "Math/LinearSystem.h"
+#include "Math/Matrix.h"
 #include "ObjectPolicy.h"
 
 // N 是参数个数，SampleCount 是观测点数，参数顺序由模型定义。
@@ -16,7 +17,7 @@ template<std::size_t N, std::size_t SampleCount>
     requires (N > 0 && SampleCount != std::dynamic_extent)
 class LeastSquaresFit
 {
-    using Matrix = LinAlg::AugmentedMatrix<N>;
+    using Matrix = LinAlg::Matrix<N, N + 1>;
 
 protected:
     using Parameters = std::array<double, N>;

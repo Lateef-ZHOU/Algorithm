@@ -2,12 +2,13 @@
 #include "ObjectPolicy.h"
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <optional>
 
 // ============================================================
-// LinAlg — 3D 线性代数原语（最底座，零几何 / 坐标系 / 角度语义）
+// LinAlg — 线性代数原语（零几何 / 坐标系 / 角度语义）
 //
-// 只管「数」本身：Vec3 / Mat3 及其加减、标量乘除、点叉积、范数、矩阵积、转置、行列式、逆。
+// 定长矩阵存储，以及 Vec3 / Mat3 的加减、标量乘除、点叉积、矩阵积、转置、行列式和求逆。
 // 这是能搬去任何项目的**通用设施**，故命名空间叫 LinAlg（线性代数），不挂"几何"招牌——
 // 几何 / 旋转是线代的一个应用，反过来拿应用命名底座是错位。凡是"知道矩阵是旋转"的东西
 // （指数映射、最近旋转、旋转对数、角 ↔ 朝向的约定）都在 SO3.h：本文件管裸矩阵，那个管旋转。
@@ -22,6 +23,19 @@
 // ============================================================
 namespace LinAlg
 {
+    // 行列数由类型确定，通过 [row][col] 访问元素。
+    template<std::size_t Row, std::size_t Col>
+    class Matrix : private std::array<std::array<double, Col>, Row>
+    {
+        using Base = std::array<std::array<double, Col>, Row>;
+
+    public:
+        constexpr Matrix() noexcept : Base{} {}
+        explicit constexpr Matrix(const Base &rows) noexcept : Base(rows) {}
+
+        using Base::operator[];
+    };
+
     // array 仅作为私有存储，外部通过分量访问器和向量运算使用 Vec3。
     // 缺测由使用方的 optional<Vec3> 表达，向量自身只有三个分量。
     class Vec3 : private std::array<double, 3>
@@ -166,5 +180,6 @@ namespace LinAlg
     // （绕 x̂ 转 a ≡ SO3::exp(a·x̂)）。
 } // namespace LinAlg
 
+static_assert(ValueObject<LinAlg::Matrix<2, 3>>);
 static_assert(ValueObject<LinAlg::Vec3>);
 static_assert(ValueObject<LinAlg::Mat3>);

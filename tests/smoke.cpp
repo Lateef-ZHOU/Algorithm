@@ -370,10 +370,10 @@ int main()
     const double above = std::nextafter(1e-12, 1.0);
     if (!(matrix / above) || !(matrix / -above)) return 49;
 
-    const LinAlg::AugmentedMatrix<3> equations{{{0, 2, 1, 7}, {2, 1, 0, 4}, {1, 0, 1, 4}}};
+    const LinAlg::Matrix<3, 4> equations{{{{0, 2, 1, 7}, {2, 1, 0, 4}, {1, 0, 1, 4}}}};
     const auto solution = LinAlg::solve(equations);
     if (!solution || *solution != std::array{1.0, 2.0, 3.0}) return 51;
-    const LinAlg::AugmentedMatrix<2> singularEquations{{{1, 2, 3}, {2, 4, 6}}};
+    const LinAlg::Matrix<2, 3> singularEquations{{{{1, 2, 3}, {2, 4, 6}}}};
     if (LinAlg::solve(singularEquations)) return 52;
     return 0;
 }

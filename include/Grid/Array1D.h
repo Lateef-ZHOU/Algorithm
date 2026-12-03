@@ -7,10 +7,10 @@
 #include "ObjectPolicy.h"
 
 // 一维数组：每个轴点一个元素。
-template<MappingLike Axis, class T = double>
-class Array1D final : private std::array<T, Axis::count>
+template<MappingLike Axis>
+class Array1D final : private std::array<double, Axis::count>
 {
-    using Base = std::array<T, Axis::count>;
+    using Base = std::array<double, Axis::count>;
 public:
     using AxisType = Axis;
     constexpr Array1D() noexcept : Base{} {}

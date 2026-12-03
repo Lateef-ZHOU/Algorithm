@@ -65,6 +65,8 @@ protected:
         Parameters gradient;
     };
 
+    using Evaluations = std::array<Evaluation, SampleCount>;
+
     static_assert(std::is_destructible_v<ParameterRange>
         && std::is_copy_constructible_v<ParameterRange> && std::is_move_constructible_v<ParameterRange>
         && !std::is_copy_assignable_v<ParameterRange> && !std::is_move_assignable_v<ParameterRange>);
@@ -74,7 +76,8 @@ protected:
     virtual ~LeastSquaresFit() = default;
     DISABLE_COPY_MOVE(LeastSquaresFit)
 
-    [[nodiscard]] virtual Evaluation evaluate(double x, const ParameterRanges &params) const = 0;
+    // 整行函数值和偏导，第 i 项对应 x = i。
+    [[nodiscard]] virtual Evaluations evaluate(const ParameterRanges &params) const = 0;
 
     // 模型返回整行预测值，第 i 项对应 x = i。
     [[nodiscard]] virtual std::array<double, SampleCount> predict(const ParameterRanges &params) const = 0;
@@ -89,7 +92,7 @@ protected:
         double lambda = 1e-3;
         double sse = sumSquaredError(y, predict(ranges));
         for (int iter = 0; iter < maxIter; ++iter) {
-            auto system = normalEquations(y, ranges, lambda);
+            auto system = normalEquations(y, evaluate(ranges), lambda);
             const auto delta = solve(system);
             if (!delta) {
                 lambda *= 10.0;
@@ -139,12 +142,12 @@ private:
         return sse;
     }
 
-    [[nodiscard]] Matrix normalEquations(std::span<const double, SampleCount> y,
-                                         const ParameterRanges &params, double lambda) const
+    [[nodiscard]] static Matrix normalEquations(std::span<const double, SampleCount> y,
+                                                const Evaluations &evaluations, double lambda) noexcept
     {
         Matrix system{};
         for (std::size_t i = 0; i < y.size(); ++i) {
-            const auto [value, gradient] = evaluate(static_cast<double>(i), params);
+            const auto &[value, gradient] = evaluations[i];
             const double residual = y[i] - value;
             for (std::size_t r = 0; r < N; ++r) {
                 system[r][N] += gradient[r] * residual;

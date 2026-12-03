@@ -32,9 +32,16 @@ private:
         return values;
     }
 
-    Evaluation evaluate(double x, const ParameterRanges &p) const override
+    Evaluations evaluate(const ParameterRanges &p) const override
     {
-        return {p[0].value() * x + p[1].value(), {x, 1.0}};
+        const double slope = p[0].value();
+        const double intercept = p[1].value();
+        Evaluations evaluations;
+        for (std::size_t i = 0; i < evaluations.size(); ++i) {
+            const double x = static_cast<double>(i);
+            evaluations[i] = {slope * x + intercept, {x, 1.0}};
+        }
+        return evaluations;
     }
 };
 
@@ -76,10 +83,12 @@ private:
         return values;
     }
 
-    Evaluation evaluate(double, const ParameterRanges &p) const override
+    Evaluations evaluate(const ParameterRanges &p) const override
     {
         ++combinedCalls_;
-        return {boundedValue(p), {1.0}};
+        Evaluations evaluations;
+        evaluations.fill({boundedValue(p), {1.0}});
+        return evaluations;
     }
 };
 
@@ -100,10 +109,12 @@ private:
         return values;
     }
 
-    Evaluation evaluate(double, const ParameterRanges &p) const override
+    Evaluations evaluate(const ParameterRanges &p) const override
     {
         const double value = p[0].value();
-        return {value * value, {2.0 * value}};
+        Evaluations evaluations;
+        evaluations.fill({value * value, {2.0 * value}});
+        return evaluations;
     }
 };
 
@@ -169,10 +180,10 @@ int main()
     if (upper.params[0].value() != 2.0 || lower.params[0].value() != -1.0)
         return 7;
 
-    // 初始和候选误差各预测一整行，建方程时每个样本组合求值一次。
+    // 初始和候选误差各预测一整行，建方程前组合求值一整行。
     const std::array<double, 3> boundedSamples{6, 6, 6};
     const BoundedConstantFit oneIteration(boundedSamples, -10.0, 1);
-    if (oneIteration.params[0].value() != 2.0 || !oneIteration.hasCallCounts(2, boundedSamples.size()))
+    if (oneIteration.params[0].value() != 2.0 || !oneIteration.hasCallCounts(2, 1))
         return 8;
 
     using Range = BoundedConstantFit::ParameterRange;

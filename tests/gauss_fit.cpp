@@ -128,6 +128,12 @@ template<class Samples>
 concept CanDeduceGaussFit = requires(Samples samples) { GaussFit{samples}; };
 
 static_assert(!CanDeduceGaussFit<std::span<const double>>);
+static_assert(!CanDeduceGaussFit<std::span<const double, 0>>);
+
+template<std::size_t SampleCount>
+concept CanInstantiateLeastSquaresFit = requires { typename LeastSquaresFit<1, SampleCount>; };
+
+static_assert(!CanInstantiateLeastSquaresFit<0>);
 
 int main()
 {
@@ -165,8 +171,6 @@ int main()
     const GaussFit fromTemporary{
         std::span<const double, sampleCount>{std::vector<double>(samples.begin(), samples.end())}};
     if (!expected(fromTemporary.params)) return 2;
-    const GaussFit empty(std::span<const double, 0>{});
-    if (empty.params.A != 1 || empty.params.x0 != 0 || empty.params.w != 1 || empty.params.d != 0) return 3;
     const GaussFit<1> single(std::array<double, 1>{7});
     if (single.params.A != 1 || single.params.x0 != 0 || single.params.w != 1 || single.params.d != 7) return 4;
     const GaussFit<3> shortSpectrum(std::array<double, 3>{2, 10, 2});

@@ -9,7 +9,7 @@
 #include "LeastSquaresFit.h"
 
 template<std::size_t SampleCount>
-    requires (SampleCount != std::dynamic_extent)
+    requires (SampleCount > 0 && SampleCount != std::dynamic_extent)
 class GaussFit final : public LeastSquaresFit<4, SampleCount>
 {
     using Base = LeastSquaresFit<4, SampleCount>;
@@ -95,8 +95,6 @@ private:
     [[nodiscard]] static Params estimateInitial(std::span<const double, SampleCount> y)
     {
         Params p;
-        if (y.empty()) return p;
-
         p.d = (y.front() + y.back()) * 0.5;
 
         std::size_t iMax = 0;

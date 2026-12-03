@@ -194,6 +194,12 @@ int main()
     if (atUpperBound.params[0].value() != 2.0 || !atUpperBound.hasCallCounts(3, 2))
         return 19;
 
+    // 极小的初始平方误差仍以相对下降量判停。
+    constexpr double tinySample = 1e-20;
+    const BoundedConstantFit nearZero(std::array{tinySample, tinySample, tinySample}, 0.0, 2);
+    if (!nearZero.hasCallCounts(3, 2) || std::abs(nearZero.params[0].value() - tinySample) > 1e-26)
+        return 20;
+
     using Range = BoundedConstantFit::ParameterRange;
     Range range{-1.0, -10.0, 2.0};
     if (range.value() != -1.0 || !range.setValue(10.0) || range.value() != 2.0

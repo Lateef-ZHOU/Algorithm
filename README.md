@@ -1,17 +1,19 @@
 ## 头文件目录
 
-- `include/Math/` 提供矩阵、向量和旋转。
+- `include/Math/` 提供矩阵、向量、旋转和线性方程求解。
 - `include/Fit/` 提供通用最小二乘与高斯拟合。
 - `include/Grid/` 提供坐标映射、一维数组、二维网格和平滑。
 - `include/History/` 提供墙钟历史。共享的 `ObjectPolicy.h` 放在 `include/` 根目录。
 
 链接 `Lidar::Algorithm` 的调用方可以沿用原来的短头文件名。直接使用编译器时，可把 `include/` 加入搜索路径并使用带目录的头文件名，例如 `<Fit/GaussianFit.h>`。
 
+`Math/LinearSystem.h` 的 `LinAlg::solve()` 按值接收 `N × (N + 1)` 增广矩阵，最后一列为右端项。求解使用选主元的高斯消元，主元非有限或绝对值小于 `1e-15`、回代结果非有限时返回 `std::nullopt`。
+
 ## 通用最小二乘拟合
 
 `LeastSquaresFit<N, SampleCount>` 提供 Levenberg–Marquardt 迭代。`N` 为参数个数，`SampleCount` 为编译期确定的观测点数。每个 `ParameterRange` 按下界、初值和上界构造，持有固定上下界和一个可更新的值。构造时校验区间并钳住初值，可用无穷表示无界。非法上下界抛出 `std::invalid_argument`，钳位后仍非有限的初值抛出 `std::domain_error`。拟合在按值传入的 `ParameterRanges` 上迭代，通过 `setValue()` 钳位并试写候选值。整组候选的误差改善后保留新值，拒绝候选时恢复旧值。拟合返回该 `const ParameterRanges`，目标序列以定长 `std::span` 在同步拟合期间借用，`x` 为零基采样下标。
 
-`fit()`、整行预测和误差比较共用类模板给出的 `SampleCount`。每个模型实现纯虚函数 `predict()`，按值返回 `std::array<double, SampleCount>`，第 `i` 项对应 `x = i`。误差计算以同样长度的只读视图比较观测和预测。构造正规方程前，`fit()` 调用纯虚函数 `evaluate()` 返回整行 `std::array<Evaluation, SampleCount>`，再把观测和组合求值结果交给 `normalEquations()`。
+`fit()`、整行预测和误差比较共用类模板给出的 `SampleCount`。每个模型实现纯虚函数 `predict()`，按值返回 `std::array<double, SampleCount>`，第 `i` 项对应 `x = i`。误差计算以同样长度的只读视图比较观测和预测。构造正规方程前，`fit()` 调用纯虚函数 `evaluate()` 返回整行 `std::array<Evaluation, SampleCount>`，再把观测和组合求值结果交给 `normalEquations()`。拟合器调用 `LinAlg::solve()` 求参数增量。
 
 `GaussianFit.h` 的 `GaussFit<SampleCount>` 给出带常数本底的单峰高斯模型。点数可由调用方显式指定，也可从传入的定长 `span` 推导。高斯在循环外读取参数，并返回整行预测数组。整行预测和组合求值共用指数表达式。预分析器用谱两端估计本底，用最高频点和半高宽给出初值。峰宽下界为 `1e-6` bin。范围对象拒绝非有限初值时，高斯直接返回预分析结果。结果以只读 `params` 提供。
 

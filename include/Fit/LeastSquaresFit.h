@@ -4,12 +4,11 @@
 #include <cmath>
 #include <cstddef>
 #include <limits>
-#include <optional>
 #include <span>
 #include <stdexcept>
 #include <type_traits>
-#include <utility>
 
+#include "Math/LinearSystem.h"
 #include "ObjectPolicy.h"
 
 // N 是参数个数，SampleCount 是观测点数，参数顺序由模型定义。
@@ -17,7 +16,7 @@ template<std::size_t N, std::size_t SampleCount>
     requires (N > 0 && SampleCount != std::dynamic_extent)
 class LeastSquaresFit
 {
-    using Matrix = std::array<std::array<double, N + 1>, N>;
+    using Matrix = LinAlg::AugmentedMatrix<N>;
 
 protected:
     using Parameters = std::array<double, N>;
@@ -92,8 +91,7 @@ protected:
         double lambda = 1e-3;
         double sse = sumSquaredError(y, predict(ranges));
         for (int iter = 0; iter < maxIter; ++iter) {
-            auto system = normalEquations(y, evaluate(ranges), lambda);
-            const auto delta = solve(system);
+            const auto delta = LinAlg::solve(normalEquations(y, evaluate(ranges), lambda));
             if (!delta) {
                 lambda *= 10.0;
                 continue;
@@ -158,36 +156,6 @@ private:
         for (std::size_t j = 0; j < N; ++j)
             system[j][j] *= 1.0 + lambda;
         return system;
-    }
-
-    [[nodiscard]] static std::optional<Parameters> solve(Matrix &system)
-    {
-        for (std::size_t col = 0; col < N; ++col) {
-            std::size_t pivot = col;
-            for (std::size_t row = col + 1; row < N; ++row)
-                if (std::abs(system[row][col]) > std::abs(system[pivot][col]))
-                    pivot = row;
-            if (!std::isfinite(system[pivot][col]) || std::abs(system[pivot][col]) < 1e-15)
-                return std::nullopt;
-            std::swap(system[pivot], system[col]);
-            for (std::size_t row = col + 1; row < N; ++row) {
-                const double factor = system[row][col] / system[col][col];
-                for (std::size_t k = col; k <= N; ++k)
-                    system[row][k] -= factor * system[col][k];
-            }
-        }
-
-        Parameters delta{};
-        for (std::size_t row = N; row > 0;) {
-            --row;
-            double value = system[row][N];
-            for (std::size_t col = row + 1; col < N; ++col)
-                value -= system[row][col] * delta[col];
-            delta[row] = value / system[row][row];
-            if (!std::isfinite(delta[row]))
-                return std::nullopt;
-        }
-        return delta;
     }
 };
 

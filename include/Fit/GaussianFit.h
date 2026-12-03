@@ -32,6 +32,12 @@ public:
     const Params params;
 
 private:
+    [[nodiscard]] static Params toParams(const ParameterRanges &ranges) noexcept
+    {
+        const auto &[A, x0, w, d] = ranges;
+        return {A.value(), x0.value(), w.value(), d.value()};
+    }
+
     [[nodiscard]] static double gaussianKernel(double dx) noexcept
     {
         return std::exp(-0.5 * dx * dx);
@@ -39,10 +45,7 @@ private:
 
     [[nodiscard]] LinAlg::ColumnVector<SampleCount> predict(const ParameterRanges &ranges) const noexcept override
     {
-        const double A = ranges[0].value();
-        const double x0 = ranges[1].value();
-        const double w = ranges[2].value();
-        const double d = ranges[3].value();
+        const auto [A, x0, w, d] = toParams(ranges);
         LinAlg::ColumnVector<SampleCount> predicted;
         for (std::size_t i = 0; i < SampleCount; ++i)
             predicted[i][0] = A * gaussianKernel((static_cast<double>(i) - x0) / w) + d;
@@ -51,10 +54,7 @@ private:
 
     [[nodiscard]] Evaluation evaluate(const ParameterRanges &ranges) const noexcept override
     {
-        const double A = ranges[0].value();
-        const double x0 = ranges[1].value();
-        const double w = ranges[2].value();
-        const double d = ranges[3].value();
+        const auto [A, x0, w, d] = toParams(ranges);
         Evaluation evaluation;
         for (std::size_t i = 0; i < SampleCount; ++i) {
             const double dx = (static_cast<double>(i) - x0) / w;
@@ -83,8 +83,7 @@ private:
                 {minWidth, w, infinity},
                 {-infinity, d, infinity}
             }};
-            const auto result = Base::fit(y, ranges, maxIter, tol);
-            return {result[0].value(), result[1].value(), result[2].value(), result[3].value()};
+            return toParams(Base::fit(y, ranges, maxIter, tol));
         } catch (const std::domain_error &) {
             // 预分析得到非有限初值时直接交回估计结果。
             return initial;

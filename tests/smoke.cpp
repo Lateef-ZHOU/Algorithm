@@ -19,6 +19,15 @@ concept MatrixShape = requires { typename LinAlg::Matrix<Row, Col>; };
 static_assert(!MatrixShape<0, 2> && !MatrixShape<2, 0>);
 
 template<class Left, class Right>
+concept CanAdd = requires(const Left &left, const Right &right) { left + right; };
+
+template<class Left, class Right>
+concept CanSubtract = requires(const Left &left, const Right &right) { left - right; };
+
+static_assert(!CanAdd<LinAlg::Matrix<2, 3>, LinAlg::Matrix<3, 2>>);
+static_assert(!CanSubtract<LinAlg::Matrix<2, 3>, LinAlg::Matrix<3, 2>>);
+
+template<class Left, class Right>
 concept CanMultiply = requires(const Left &left, const Right &right) { left * right; };
 
 static_assert(!CanMultiply<LinAlg::Matrix<2, 3>, LinAlg::Matrix<4, 2>>);
@@ -388,6 +397,19 @@ int main()
     if (LinAlg::solve(singularEquations)) return 52;
 
     constexpr LinAlg::Matrix<2, 3> left{{{{1, 2, 3}, {4, 5, 6}}}};
+    constexpr auto scaledResult = left * -2.0;
+    constexpr auto matrixSum = left + scaledResult;
+    constexpr auto matrixDifference = left - scaledResult;
+    static_assert(std::is_same_v<decltype(scaledResult), const LinAlg::Matrix<2, 3>>
+        && std::is_same_v<decltype(matrixSum), const LinAlg::Matrix<2, 3>>
+        && std::is_same_v<decltype(matrixDifference), const LinAlg::Matrix<2, 3>>);
+    static_assert(scaledResult[0][0] == -2 && scaledResult[0][1] == -4 && scaledResult[0][2] == -6
+        && scaledResult[1][0] == -8 && scaledResult[1][1] == -10 && scaledResult[1][2] == -12);
+    static_assert(matrixSum[0][0] == -1 && matrixSum[0][1] == -2 && matrixSum[0][2] == -3
+        && matrixSum[1][0] == -4 && matrixSum[1][1] == -5 && matrixSum[1][2] == -6);
+    static_assert(matrixDifference[0][0] == 3 && matrixDifference[0][1] == 6 && matrixDifference[0][2] == 9
+        && matrixDifference[1][0] == 12 && matrixDifference[1][1] == 15 && matrixDifference[1][2] == 18);
+
     constexpr LinAlg::Matrix<3, 4> right{{{{1, 2, 3, 4}, {5, 6, 7, 8}, {9, 10, 11, 12}}}};
     constexpr auto rectangularProduct = left * right;
     static_assert(std::is_same_v<decltype(rectangularProduct), const LinAlg::Matrix<2, 4>>);

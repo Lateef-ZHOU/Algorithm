@@ -103,7 +103,7 @@ protected:
 
         double lambda = 1e-3;
         double sse = LinAlg::norm2(observed - predict(ranges));
-        for (int iter = 0; iter < maxIter; ++iter) {
+        for (; maxIter > 0; --maxIter) {
             if (auto [coefficients, rhs] = normalEquations(observed, evaluate(ranges), lambda);
                 const auto delta = LinAlg::solveByPivotedGaussianElimination(
                     std::move(coefficients), std::move(rhs))) {

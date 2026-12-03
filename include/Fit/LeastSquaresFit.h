@@ -77,10 +77,11 @@ protected:
 
     [[nodiscard]] virtual Evaluation evaluate(double x, const ParameterRanges &params) const = 0;
 
-    // 只比较误差时用此入口，模型可覆写以省去偏导计算。
-    [[nodiscard]] virtual double valueAt(double x, const ParameterRanges &params) const
+    // 第 i 项对应 x = i，覆写时填满整个预测视图。
+    virtual void predict(std::span<double> values, const ParameterRanges &params) const
     {
-        return evaluate(x, params).value;
+        for (std::size_t i = 0; i < values.size(); ++i)
+            values[i] = evaluate(static_cast<double>(i), params).value;
     }
 
     // x 为零基采样下标。直接在范围副本上迭代，候选被拒绝时恢复上一组值。
@@ -144,12 +145,6 @@ protected:
     }
 
 private:
-    void predict(std::span<double> values, const ParameterRanges &params) const
-    {
-        for (std::size_t i = 0; i < values.size(); ++i)
-            values[i] = valueAt(static_cast<double>(i), params);
-    }
-
     template<std::size_t SampleCount>
     [[nodiscard]] static double sumSquaredError(std::span<const double, SampleCount> observed,
                                                 std::span<const double, SampleCount> predicted) noexcept

@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <concepts>
@@ -29,7 +30,7 @@ private:
 
 class BoundedConstantFit final : public LeastSquaresFit<1>
 {
-    mutable std::size_t valueCalls_ = 0;
+    mutable std::size_t predictionCalls_ = 0;
     mutable std::size_t combinedCalls_ = 0;
 
 public:
@@ -38,9 +39,9 @@ public:
     BoundedConstantFit(const std::span<const double> &y, double initial, int maxIter = 50)
         : params(fit(y, {{{lower, initial, upper}}}, maxIter)) {}
 
-    [[nodiscard]] bool hasCallCounts(std::size_t valueCalls, std::size_t combinedCalls) const noexcept
+    [[nodiscard]] bool hasCallCounts(std::size_t predictionCalls, std::size_t combinedCalls) const noexcept
     {
-        return valueCalls_ == valueCalls && combinedCalls_ == combinedCalls;
+        return predictionCalls_ == predictionCalls && combinedCalls_ == combinedCalls;
     }
 
     const ParameterRanges params;
@@ -57,10 +58,10 @@ private:
         return value;
     }
 
-    double valueAt(double, const ParameterRanges &p) const override
+    void predict(std::span<double> values, const ParameterRanges &p) const override
     {
-        ++valueCalls_;
-        return boundedValue(p);
+        ++predictionCalls_;
+        std::ranges::fill(values, boundedValue(p));
     }
 
     Evaluation evaluate(double, const ParameterRanges &p) const override
@@ -138,10 +139,10 @@ int main()
     if (upper.params[0].value() != 2.0 || lower.params[0].value() != -1.0)
         return 7;
 
-    // 每个样本在初始和候选误差中各求值一次，建方程时组合求值一次。
+    // 初始和候选误差各预测一整行，建方程时每个样本组合求值一次。
     const std::array<double, 3> boundedSamples{6, 6, 6};
     const BoundedConstantFit oneIteration(boundedSamples, -10.0, 1);
-    if (oneIteration.params[0].value() != 2.0 || !oneIteration.hasCallCounts(2 * boundedSamples.size(), boundedSamples.size()))
+    if (oneIteration.params[0].value() != 2.0 || !oneIteration.hasCallCounts(2, boundedSamples.size()))
         return 8;
 
     using Range = BoundedConstantFit::ParameterRange;

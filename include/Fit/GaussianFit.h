@@ -35,10 +35,14 @@ private:
         return std::exp(-0.5 * dx * dx);
     }
 
-    [[nodiscard]] double valueAt(double x, const ParameterRanges &ranges) const noexcept override
+    void predict(std::span<double> values, const ParameterRanges &ranges) const noexcept override
     {
-        const auto &[A, x0, w, d] = ranges;
-        return A.value() * gaussianKernel((x - x0.value()) / w.value()) + d.value();
+        const double A = ranges[0].value();
+        const double x0 = ranges[1].value();
+        const double w = ranges[2].value();
+        const double d = ranges[3].value();
+        for (std::size_t i = 0; i < values.size(); ++i)
+            values[i] = A * gaussianKernel((static_cast<double>(i) - x0) / w) + d;
     }
 
     [[nodiscard]] Evaluation evaluate(double x, const ParameterRanges &ranges) const noexcept override

@@ -21,7 +21,7 @@ public:
     using Base::begin;
     using Base::end;
 
-    // 数组子对象与原帧共用控制块，最后一份只读引用释放时才销毁原帧。
+    // 底层数组的只读份额与原帧共用控制块，最后一个强引用释放时才销毁原帧。
     [[nodiscard]] static std::shared_ptr<const Base> shareValues(const std::shared_ptr<const Array1D> &frame) noexcept
     { return {frame, frame.get()}; }
 

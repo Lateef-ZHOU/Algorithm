@@ -22,6 +22,11 @@ public:
     explicit GaussFit(const std::span<const double> &y, int maxIter = 50, double tol = 1e-6)
         : params(fitGaussian(y, maxIter, tol)) {}
 
+    template<std::size_t SampleCount>
+        requires (SampleCount != std::dynamic_extent)
+    explicit GaussFit(std::span<const double, SampleCount> y, int maxIter = 50, double tol = 1e-6)
+        : params(fitGaussian(y, maxIter, tol)) {}
+
     const Params params;
 
 private:
@@ -44,7 +49,8 @@ private:
         return {A * expv + d, {expv, A * expv * dx / w, A * expv * dx * dx / w, 1.0}};
     }
 
-    [[nodiscard]] Params fitGaussian(const std::span<const double> &y, int maxIter, double tol) const
+    template<std::size_t SampleCount>
+    [[nodiscard]] Params fitGaussian(std::span<const double, SampleCount> y, int maxIter, double tol) const
     {
         constexpr double infinity = std::numeric_limits<double>::infinity();
         constexpr double minWidth = 1e-6;

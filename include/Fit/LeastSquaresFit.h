@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstddef>
 #include <limits>
+#include <memory>
 #include <optional>
 #include <span>
 #include <stdexcept>
@@ -69,14 +70,25 @@ protected:
     [[nodiscard]] Parameters fit(const std::span<const double> &y, const ParameterRanges &ranges,
                                  int maxIter = 50, double tol = 1e-6) const
     {
+        return fit<std::dynamic_extent>(y, ranges, maxIter, tol);
+    }
+
+    template<std::size_t SampleCount>
+    [[nodiscard]] Parameters fit(std::span<const double, SampleCount> y, const ParameterRanges &ranges,
+                                 int maxIter = 50, double tol = 1e-6) const
+    {
         Parameters params{};
         for (std::size_t j = 0; j < N; ++j)
             params[j] = ranges[j].y();
         if (y.size() < N || maxIter <= 0)
             return params;
 
+        const auto storage = std::make_unique_for_overwrite<double[]>(y.size());
+        const std::span<double, SampleCount> predicted{storage.get(), y.size()};
+        const std::span<const double, SampleCount> predictedValues = predicted;
+        predict(predicted, params);
         double lambda = 1e-3;
-        double sse = sumSquaredError(y, params);
+        double sse = sumSquaredError(y, predictedValues);
         for (int iter = 0; iter < maxIter; ++iter) {
             auto system = normalEquations(y, params, lambda);
             const auto delta = solve(system);
@@ -93,7 +105,8 @@ protected:
                 continue;
             }
 
-            const double nextSse = sumSquaredError(y, next);
+            predict(predicted, next);
+            const double nextSse = sumSquaredError(y, predictedValues);
             if (nextSse < sse) {
                 params = next;
                 const double improvement = (sse - nextSse) / (sse + 1e-30);
@@ -124,11 +137,19 @@ private:
         return finite;
     }
 
-    [[nodiscard]] double sumSquaredError(std::span<const double> y, const Parameters &params) const
+    void predict(std::span<double> values, const Parameters &params) const
+    {
+        for (std::size_t i = 0; i < values.size(); ++i)
+            values[i] = valueAt(static_cast<double>(i), params);
+    }
+
+    template<std::size_t SampleCount>
+    [[nodiscard]] static double sumSquaredError(std::span<const double, SampleCount> observed,
+                                                std::span<const double, SampleCount> predicted) noexcept
     {
         double sse = 0.0;
-        for (std::size_t i = 0; i < y.size(); ++i) {
-            const double residual = y[i] - valueAt(static_cast<double>(i), params);
+        for (std::size_t i = 0; i < observed.size(); ++i) {
+            const double residual = observed[i] - predicted[i];
             sse += residual * residual;
         }
         return sse;

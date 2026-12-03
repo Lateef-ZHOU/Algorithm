@@ -77,7 +77,8 @@ static_assert(!std::default_initializable<BoundedConstantFit::ParameterRange>);
 int main()
 {
     // 同一条已知高斯谱：固定数组、动态数组和带边界哨兵的子视图应得到相同结果。
-    std::array<double, 33> samples{};
+    constexpr std::size_t sampleCount = 33;
+    std::array<double, sampleCount> samples{};
     for (std::size_t i = 0; i < samples.size(); ++i) {
         const double x = (static_cast<double>(i) - 12.3) / 2.4;
         samples[i] = 3.0 + 80.0 * std::exp(-0.5 * x * x);
@@ -88,15 +89,17 @@ int main()
             && std::abs(p.w - 2.4) < 1e-5 && std::abs(p.d - 3.0) < 1e-5;
     };
     const GaussFit fromArray(samples);
+    const GaussFit fromFixedSpan{std::span<const double, sampleCount>{samples}};
     const std::vector<double> dynamic(samples.begin(), samples.end());
     const GaussFit fromVector(dynamic);
     std::vector<double> padded{-1e20};
     padded.insert(padded.end(), samples.begin(), samples.end());
     padded.push_back(1e20);
     const GaussFit fromSlice(std::span<const double>(padded).subspan(1, samples.size()));
-    if (!expected(fromArray.params) || !expected(fromVector.params) || !expected(fromSlice.params)
+    if (!expected(fromArray.params) || !expected(fromFixedSpan.params)
+        || !expected(fromVector.params) || !expected(fromSlice.params)
         || samples != original) {
-        std::cerr << "Array, vector or subspan fit changed the Gaussian result or input\n";
+        std::cerr << "A Gaussian fit changed the result or input\n";
         return 1;
     }
     // 输入临时容器在调用表达式结束后销毁；拟合对象只保留数值结果。

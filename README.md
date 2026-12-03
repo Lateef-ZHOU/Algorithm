@@ -37,11 +37,17 @@
 
 `Array1D<Axis>` 的元素固定为 `double`，长度由静态轴决定。`shareValues()` 返回底层定长数组的只读共享指针，与原帧共用控制块。
 
-## 三点可分离平滑
+## 单轴网格平滑
 
-`GridSmoothing.h` 的 `smoothGrid(source, rowWeights, columnWeights)` 接受浮点二维网格的只读共享指针，输出同一网格类型的只读共享指针。距离方向对应行下标，频率方向对应列下标。第一遍沿行下标平滑，写入 `smoothGrid()` 独占的连续 `double` 堆缓冲。第二遍以 `std::span<const double>` 借读暂存数据，沿列下标平滑并构造与输入同类型的输出网格。两遍都用 OpenMP 按整行静态分配，线程数由 OpenMP 运行时决定。每轴的前、中、后权重用 `LinAlg::RowVector<3>` 表示，格点直接做三项乘加。网格外使用最近端点，因此一行或一列也可平滑。
+`GridSmoothing.h` 的 `smoothAlong<Axis>(source, weights)`、`smoothHann<Axis, Window>(source)` 和 `smoothGaussian<Axis, Window>(source)` 接收只读共享网格，返回具有相同具体类型的 `std::shared_ptr<const Grid>`。`GridAxis::Row` 固定列下标，沿行下标平滑。`GridAxis::Column` 固定行下标，沿列下标平滑。对功率谱，这两轴分别是距离和频率。每次调用用 OpenMP 按整行静态分配，线程数由运行时决定。
 
-每轴权重用矩阵标量除法直接除以权重和。权重与计算结果的数值有效性由调用方负责。输入为空指针或归一化失败时，平滑返回空指针。
+自定义权重用 `LinAlg::RowVector<Window>` 表示，按所选轴的下标顺序排列，第 `Window / 2` 项对应当前格点。Hann 用对称窗，默认 7 点。高斯默认 3 点，标准差取 `Window / 5.0` 个格点。权重由矩阵标量除法按和值归一化。输入为空指针或归一化失败时返回空指针。网格外使用最近端点，窗口长于所选轴时也适用。 [Hann 窗公式](https://www.mathworks.com/help/signal/ref/hann.html) · [高斯窗宽度](https://www.mathworks.com/matlabcentral/answers/406563-how-does-smoothdata-function-using-gaussian-method-define-the-standard-deviation-for-different-w#answer_326190)
+
+```cpp
+const auto averaged = smoothAlong<GridAxis::Row>(source, LinAlg::RowVector<3>{1, 1, 1});
+const auto hann = smoothHann<GridAxis::Column>(averaged);
+const auto gaussian = smoothGaussian<GridAxis::Column>(averaged);
+```
 
 包含 `GridSmoothing.h` 的 CMake 目标需查找 OpenMP 的 CXX 组件，并在 `Lidar::Algorithm` 之外链接 `OpenMP::OpenMP_CXX`。
 

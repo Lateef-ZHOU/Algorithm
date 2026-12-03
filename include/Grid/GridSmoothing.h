@@ -1,90 +1,93 @@
 #pragma once
 #include <algorithm>
+#include <cmath>
 #include <concepts>
 #include <cstddef>
 #include <memory>
-#include <span>
+#include <numbers>
+#include <numeric>
 
 #include "Grid2D.h"
 #include "Math/Matrix.h"
 
-namespace GridSmoothingDetail
-{
-template<Grid2DLike Grid>
-void smoothAlongRows(
-    const Grid &source,
-    std::span<double, Grid::RowAxisType::count * Grid::ColumnAxisType::count> output,
-    const LinAlg::RowVector<3> &weights)
-{
-    using BaseGrid = Grid2D<typename Grid::RowAxisType, typename Grid::ColumnAxisType>;
-    constexpr auto rows = static_cast<std::ptrdiff_t>(Grid::RowAxisType::count);
-    constexpr auto columns = Grid::ColumnAxisType::count;
-    const BaseGrid &input = source;
+// Row 沿行下标变化，Column 沿列下标变化。
+enum class GridAxis { Row, Column };
 
-#pragma omp parallel for schedule(static)
-    for (std::ptrdiff_t index = 0; index < rows; ++index) {
-        const auto row = static_cast<std::size_t>(index);
-        const auto beforeOffset = (row == 0 ? 0 : row - 1) * columns;
-        const auto rowOffset = row * columns;
-        const auto afterOffset = std::min(row + 1, static_cast<std::size_t>(rows - 1)) * columns;
-        for (std::size_t col = 0; col < columns; ++col)
-            output[rowOffset + col] =
-                input[beforeOffset + col] * weights(0, 0)
-                + input[rowOffset + col] * weights(0, 1)
-                + input[afterOffset + col] * weights(0, 2);
-    }
-}
-
-template<Grid2DLike Grid>
+// 权重按所选轴的下标顺序排列，第 Window / 2 项对应当前格点。
+// 权重按和值归一化，轴外取最近端点。空输入或归一化失败时返回空指针。
+template<GridAxis Axis, std::size_t Window, Grid2DLike Grid>
     requires std::default_initializable<Grid>
-[[nodiscard]] std::shared_ptr<const Grid> smoothAlongColumns(
-    std::span<const double> input, const LinAlg::RowVector<3> &weights)
+[[nodiscard]] std::shared_ptr<const Grid> smoothAlong(
+    const std::shared_ptr<const Grid> &source, const LinAlg::RowVector<Window> &weights)
 {
-    using BaseGrid = Grid2D<typename Grid::RowAxisType, typename Grid::ColumnAxisType>;
-    constexpr auto rows = static_cast<std::ptrdiff_t>(Grid::RowAxisType::count);
-    constexpr auto columns = Grid::ColumnAxisType::count;
-    if (input.size() != Grid::RowAxisType::count * columns)
+    static_assert(Axis == GridAxis::Row || Axis == GridAxis::Column);
+    if (!source)
         return {};
 
+    const auto rawWeights = weights[0];
+    const auto normalized = weights / std::accumulate(rawWeights.begin(), rawWeights.end(), 0.0);
+    if (!normalized)
+        return {};
+    const auto kernel = (*normalized)[0];
+
+    using BaseGrid = Grid2D<typename Grid::RowAxisType, typename Grid::ColumnAxisType>;
+    constexpr auto rows = Grid::RowAxisType::count;
+    constexpr auto columns = Grid::ColumnAxisType::count;
+    constexpr bool alongRows = Axis == GridAxis::Row;
+    constexpr auto axisLength = alongRows ? rows : columns;
+    constexpr std::size_t stride = alongRows ? columns : 1;
+    constexpr auto center = Window / 2;
     auto result = std::make_shared<Grid>();
+    const BaseGrid &input = *source;
     BaseGrid &output = *result;
 
 #pragma omp parallel for schedule(static)
-    for (std::ptrdiff_t row = 0; row < rows; ++row) {
-        const auto rowOffset = static_cast<std::size_t>(row) * columns;
+    for (std::ptrdiff_t rowIndex = 0; rowIndex < static_cast<std::ptrdiff_t>(rows); ++rowIndex) {
+        const auto row = static_cast<std::size_t>(rowIndex);
+        const auto rowOffset = row * columns;
         for (std::size_t col = 0; col < columns; ++col) {
-            const auto before = col == 0 ? 0 : col - 1;
-            const auto after = std::min(col + 1, columns - 1);
-            output[rowOffset + col] =
-                input[rowOffset + before] * weights(0, 0)
-                + input[rowOffset + col] * weights(0, 1)
-                + input[rowOffset + after] * weights(0, 2);
+            const auto coordinate = alongRows ? row : col;
+            const auto axisOffset = alongRows ? col : rowOffset;
+            const auto first = coordinate - std::min(coordinate, center);
+            double value = input[axisOffset + first * stride] * kernel[0];
+            for (std::size_t tap = 1; tap < Window; ++tap) {
+                const auto sample = tap < center
+                    ? coordinate - std::min(coordinate, center - tap)
+                    : coordinate + std::min(axisLength - 1 - coordinate, tap - center);
+                value += input[axisOffset + sample * stride] * kernel[tap];
+            }
+            output[rowOffset + col] = value;
         }
     }
     return result;
 }
 
-} // namespace GridSmoothingDetail
-
-// 权重依次对应前一项、当前项、后一项。每轴独立归一化，网格边缘延拓端点。
-// 空指针或归一化除法失败时返回空指针。
-template<Grid2DLike Grid>
-    requires std::default_initializable<Grid>
-[[nodiscard]] std::shared_ptr<const Grid> smoothGrid(
-    const std::shared_ptr<const Grid> &source,
-    const LinAlg::RowVector<3> &rowWeights, const LinAlg::RowVector<3> &columnWeights)
+template<GridAxis Axis, std::size_t Window = 7, Grid2DLike Grid>
+    requires (Window > 0 && std::default_initializable<Grid>)
+[[nodiscard]] std::shared_ptr<const Grid> smoothHann(const std::shared_ptr<const Grid> &source)
 {
-    using namespace GridSmoothingDetail;
-    const double rowSum = rowWeights(0, 0) + rowWeights(0, 1) + rowWeights(0, 2);
-    const double columnSum = columnWeights(0, 0) + columnWeights(0, 1) + columnWeights(0, 2);
-    const auto vertical = rowWeights / rowSum;
-    const auto horizontal = columnWeights / columnSum;
-    if (!source || !vertical || !horizontal)
-        return {};
+    LinAlg::RowVector<Window> weights;
+    if constexpr (Window == 1) {
+        weights[0][0] = 1.0;
+    } else {
+        for (std::size_t i = 1; i < Window - 1; ++i) {
+            const double phase = 2.0 * std::numbers::pi * static_cast<double>(i) / static_cast<double>(Window - 1);
+            weights[0][i] = 0.5 * (1.0 - std::cos(phase));
+        }
+    }
+    return smoothAlong<Axis>(source, weights);
+}
 
-    constexpr auto count = Grid::RowAxisType::count * Grid::ColumnAxisType::count;
-    const auto storage = std::make_unique_for_overwrite<double[]>(count);
-    const std::span<double, count> intermediate{storage.get(), count};
-    smoothAlongRows(*source, intermediate, *vertical);
-    return smoothAlongColumns<Grid>(intermediate, *horizontal);
+template<GridAxis Axis, std::size_t Window = 3, Grid2DLike Grid>
+    requires (Window > 0 && std::default_initializable<Grid>)
+[[nodiscard]] std::shared_ptr<const Grid> smoothGaussian(const std::shared_ptr<const Grid> &source)
+{
+    constexpr double center = static_cast<double>(Window - 1) * 0.5;
+    constexpr double sigma = static_cast<double>(Window) / 5.0;
+    LinAlg::RowVector<Window> weights;
+    for (std::size_t i = 0; i < Window; ++i) {
+        const double distance = (static_cast<double>(i) - center) / sigma;
+        weights[0][i] = std::exp(-0.5 * distance * distance);
+    }
+    return smoothAlong<Axis>(source, weights);
 }

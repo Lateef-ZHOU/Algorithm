@@ -229,5 +229,15 @@ int main()
     const SquaredFit rejected(std::array<double, 3>{1.0, 1.0, 1.0});
     if (rejected.params[0].value() != 0.1)
         return 16;
+
+    Range candidate = range;
+    if (!candidate.setValue(2.0, 0.25) || candidate.value() != -0.5
+        || !candidate.setValue(-2.0, 1.0) || candidate.value() != -1.0
+        || !candidate.setValue(10.0, 0.5) || candidate.value() != 2.0
+        || range.value() != -1.0 || !range.setValue(candidate) || range.value() != 2.0)
+        return 17;
+    Range narrower{-1.0, 0.0, 1.0};
+    if (!narrower.setValue(candidate) || narrower.value() != 1.0)
+        return 18;
     return 0;
 }

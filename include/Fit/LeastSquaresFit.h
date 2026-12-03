@@ -47,6 +47,19 @@ protected:
             return true;
         }
 
+        [[nodiscard]] bool setValue(double direction, double step) noexcept
+        {
+            return setValue(value_ + direction * step);
+        }
+
+        [[nodiscard]] bool setValue(const ParameterRange &candidate) noexcept
+        {
+            if (lower_ != candidate.lower_ || upper_ != candidate.upper_)
+                return setValue(candidate.value_);
+            value_ = candidate.value_;
+            return true;
+        }
+
     private:
         const double lower_;
         const double upper_;
@@ -101,12 +114,11 @@ protected:
             bool valid = true;
             bool changed = false;
             for (std::size_t i = 0; i < N; ++i) {
-                const double current = ranges[i].value();
-                if (!candidate[i].setValue(current + (*delta)(i, 0))) {
+                if (!candidate[i].setValue((*delta)(i, 0), 1.0)) {
                     valid = false;
                     break;
                 }
-                changed = changed || candidate[i].value() != current;
+                changed = changed || candidate[i].value() != ranges[i].value();
             }
 
             if (valid && changed) {
@@ -114,7 +126,7 @@ protected:
                 if (nextSse < sse) {
                     // 候选值已通过同一组固定上下界的校验。
                     for (std::size_t i = 0; i < N; ++i)
-                        (void)ranges[i].setValue(candidate[i].value());
+                        (void)ranges[i].setValue(candidate[i]);
                     const double improvement = (sse - nextSse) / (sse + 1e-30);
                     sse = nextSse;
                     lambda *= 0.1;

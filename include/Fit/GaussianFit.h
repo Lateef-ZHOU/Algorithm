@@ -113,11 +113,10 @@ private:
         std::size_t left = iMax, right = iMax;
         while (left > 0 && y[left] > halfMax) --left;
         while (right < y.size() - 1 && y[right] > halfMax) ++right;
-        const double fwhm = static_cast<double>(right - left);
-        p.w = fwhm > 0.0 ? fwhm / 2.3548 : 1.0;
+        if (right > left)
+            p.w = static_cast<double>(right - left) / 2.3548;
 
         if (p.A <= 0.0) p.A = 1.0;
-        if (p.w <= 0.0) p.w = 1.0;
 
         return p;
     }

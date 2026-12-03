@@ -1,8 +1,10 @@
 #include "GridSmoothing.h"
+#include "ObjectPolicy.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <concepts>
+#include <cstddef>
 #include <limits>
 #include <memory>
 
@@ -13,9 +15,21 @@ namespace
 template<class RowAxis, class ColumnAxis>
 concept HasGrid = requires { typename Grid2D<RowAxis, ColumnAxis>; };
 
+using SinglePointAxis = LinearMapping<0.0, 1.0, 1>;
+
+struct ZeroColumnAxis final : public SinglePointAxis
+{
+    static constexpr std::size_t count = 0;
+};
+static_assert(ValueObject<ZeroColumnAxis>);
+static_assert(!HasGrid<SinglePointAxis, ZeroColumnAxis>);
+
 using OverflowRows = LinearMapping<0.0, 1.0, std::numeric_limits<std::size_t>::max() / 2 + 1>;
 using TwoColumns = LinearMapping<0.0, 1.0, 2>;
 static_assert(!HasGrid<OverflowRows, TwoColumns>);
+
+using NonzeroWrapRows = LinearMapping<0.0, 1.0, std::numeric_limits<std::size_t>::max() / 2 + 2>;
+static_assert(!HasGrid<NonzeroWrapRows, TwoColumns>);
 
 template<MappingLike RowAxis, MappingLike ColumnAxis>
 class TestGrid final : public Grid2D<RowAxis, ColumnAxis>

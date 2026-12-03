@@ -8,6 +8,14 @@
 #include "LeastSquaresFit.h"
 #include "Math/Matrix.h"
 
+struct GaussianParams
+{
+    double A = 1.0;  ///< 峰幅值
+    double x0 = 0.0; ///< 峰位（bin）
+    double w = 1.0;  ///< 高斯宽（σ，bin）
+    double d = 0.0;  ///< 基底
+};
+
 template<std::size_t SampleCount>
     requires (SampleCount > 0 && SampleCount != std::dynamic_extent)
 class GaussFit final : public LeastSquaresFit<4, SampleCount>
@@ -17,22 +25,14 @@ class GaussFit final : public LeastSquaresFit<4, SampleCount>
     using typename Base::ParameterRanges;
 
 public:
-    struct Params
-    {
-        double A = 1.0;  ///< 峰幅值
-        double x0 = 0.0; ///< 峰位（bin）
-        double w = 1.0;  ///< 高斯宽（σ，bin）
-        double d = 0.0;  ///< 基底
-    };
-
     // 基类构造完成后再拟合，算值调用可派发到本层。
     explicit GaussFit(std::span<const double, SampleCount> y, int maxIter = 50, double tol = 1e-6)
         : params(fitGaussian(y, maxIter, tol)) {}
 
-    const Params params;
+    const GaussianParams params;
 
 private:
-    [[nodiscard]] static Params toParams(const ParameterRanges &ranges) noexcept
+    [[nodiscard]] static GaussianParams toParams(const ParameterRanges &ranges) noexcept
     {
         const auto &[A, x0, w, d] = ranges;
         return {A.value(), x0.value(), w.value(), d.value()};
@@ -70,11 +70,11 @@ private:
         return evaluation;
     }
 
-    [[nodiscard]] Params fitGaussian(std::span<const double, SampleCount> y, int maxIter, double tol) const
+    [[nodiscard]] GaussianParams fitGaussian(std::span<const double, SampleCount> y, int maxIter, double tol) const
     {
         constexpr double infinity = std::numeric_limits<double>::infinity();
         constexpr double minWidth = 1e-6;
-        const Params initial = estimateInitial(y);
+        const GaussianParams initial = estimateInitial(y);
         const auto &[A, x0, w, d] = initial;
         try {
             const ParameterRanges ranges{{
@@ -91,9 +91,9 @@ private:
     }
 
     // 初值估计：基底取两端均值，峰位/幅值取最大点，宽由半高全宽 / 2.3548 估。
-    [[nodiscard]] static Params estimateInitial(std::span<const double, SampleCount> y)
+    [[nodiscard]] static GaussianParams estimateInitial(std::span<const double, SampleCount> y)
     {
-        Params p;
+        GaussianParams p;
         p.d = (y.front() + y.back()) * 0.5;
 
         std::size_t iMax = 0;
@@ -123,5 +123,5 @@ private:
     }
 };
 
-static_assert(ValueObject<GaussFit<4>::Params>);
+static_assert(ValueObject<GaussianParams>);
 static_assert(StationaryObject<GaussFit<4>>);

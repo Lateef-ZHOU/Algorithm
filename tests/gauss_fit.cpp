@@ -170,6 +170,8 @@ int main()
         std::span<const double, sampleCount>{std::vector<double>(samples.begin(), samples.end())}};
     if (!expected(fromTemporary.params)) return 2;
     const GaussFit<1> single(std::array<double, 1>{7});
+    static_assert(std::same_as<decltype(single.params), const GaussianParams>
+        && std::same_as<decltype(fromArray.params), const GaussianParams>);
     if (single.params.A != 1 || single.params.x0 != 0 || single.params.w != 1 || single.params.d != 7) return 4;
     const GaussFit<3> shortSpectrum(std::array<double, 3>{2, 10, 2});
     if (shortSpectrum.params.A != 8 || shortSpectrum.params.x0 != 1 || shortSpectrum.params.d != 2

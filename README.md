@@ -21,7 +21,7 @@
 
 `fit()`、模型预测和误差比较共用类模板给出的 `SampleCount`。每个模型实现纯虚函数 `predict()`，按值返回 `ColumnVector<SampleCount>`，第 `i` 行对应 `x = i`。样本不足 `N` 点时直接返回初值。进入迭代前，`fit()` 将观测值排成列向量，误差由 `LinAlg::norm2(observed - predicted)` 计算。纯虚函数 `evaluate()` 返回 `Matrix<SampleCount, N>` 雅可比矩阵和 `ColumnVector<SampleCount>` 预测列向量，行与采样下标对应。`normalEquations()` 用 `J.transpose() * J` 和 `J.transpose() * residuals` 组装系数方阵和右端项，再调用 `scaleDiagonal(1.0 + lambda)` 加入阻尼。拟合器把方阵和右端列向量交给 `LinAlg::solveByPivotedGaussianElimination()`，得到参数增量列向量。
 
-`GaussianFit.h` 的 `GaussFit<SampleCount>` 给出带常数本底的单峰高斯模型。点数可由调用方显式指定，也可从传入的定长 `span` 推导。高斯在循环外读取参数，并返回预测列向量。预测和组合求值共用指数表达式。预分析器用谱两端估计本底，用最高频点和半高宽给出初值。峰宽下界为 `1e-6` bin。范围对象拒绝非有限初值时，高斯直接返回预分析结果。结果以只读 `params` 提供。
+`GaussianFit.h` 的 `GaussFit<SampleCount>` 给出带常数本底的单峰高斯模型。点数可由调用方显式指定，也可从传入的定长 `span` 推导。高斯在循环外读取参数，并返回预测列向量。预测和组合求值共用指数表达式。预分析器用谱两端估计本底，用最高频点和半高宽给出初值。峰宽下界为 `1e-6` bin。范围对象拒绝非有限初值时，高斯直接返回预分析结果。各谱宽共用 `GaussianParams` 类型，通过只读成员 `params` 提供结果。
 
 ## 静态轴映射与二维网格
 

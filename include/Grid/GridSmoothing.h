@@ -83,7 +83,7 @@ template<Grid2DLike Grid>
         return {};
 
     constexpr auto count = Grid::RowAxisType::count * Grid::ColumnAxisType::count;
-    const auto storage = std::make_unique<double[]>(count);
+    const auto storage = std::make_unique_for_overwrite<double[]>(count);
     const std::span<double, count> intermediate{storage.get(), count};
     smoothAlongRows(*source, intermediate, *vertical);
     return smoothAlongColumns<Grid>(intermediate, *horizontal);

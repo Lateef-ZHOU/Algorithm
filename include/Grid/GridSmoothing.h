@@ -10,6 +10,7 @@
 namespace GridSmoothingDetail
 {
 template<Grid2DLike Grid>
+    requires std::default_initializable<Grid>
 [[nodiscard]] std::shared_ptr<const Grid> smoothAlongRows(
     const std::shared_ptr<const Grid> &source, const LinAlg::Vec3 &weights)
 {
@@ -39,6 +40,7 @@ template<Grid2DLike Grid>
 }
 
 template<Grid2DLike Grid>
+    requires std::default_initializable<Grid>
 [[nodiscard]] std::shared_ptr<const Grid> smoothAlongColumns(
     const std::shared_ptr<const Grid> &source, const LinAlg::Vec3 &weights)
 {

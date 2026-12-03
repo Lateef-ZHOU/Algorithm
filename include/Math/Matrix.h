@@ -3,7 +3,9 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <limits>
 #include <optional>
+#include <span>
 
 // ============================================================
 // LinAlg — 线性代数原语（零几何 / 坐标系 / 角度语义）
@@ -23,17 +25,35 @@
 // ============================================================
 namespace LinAlg
 {
-    // 行列数由类型确定，通过 [row][col] 访问元素。
+    // 行主序连续存储，通过 [row][col] 访问有效行和列。
     template<std::size_t Row, std::size_t Col>
-    class Matrix : private std::array<std::array<double, Col>, Row>
+        requires (Col == 0 || Row <= std::numeric_limits<std::size_t>::max() / Col)
+    class Matrix : private std::array<double, Row * Col>
     {
-        using Base = std::array<std::array<double, Col>, Row>;
+        using Base = std::array<double, Row * Col>;
 
     public:
         constexpr Matrix() noexcept : Base{} {}
-        explicit constexpr Matrix(const Base &rows) noexcept : Base(rows) {}
+        explicit constexpr Matrix(const std::array<std::array<double, Col>, Row> &rows) noexcept : Base{}
+        {
+            for (std::size_t row = 0; row < Row; ++row)
+                for (std::size_t col = 0; col < Col; ++col)
+                    Base::operator[](row * Col + col) = rows[row][col];
+        }
 
-        using Base::operator[];
+        [[nodiscard]] constexpr std::span<double, Col> operator[](std::size_t row) & noexcept
+        {
+            if constexpr (Col == 0) return {};
+            else return std::span<double, Col>{Base::data() + row * Col, Col};
+        }
+
+        [[nodiscard]] constexpr std::span<const double, Col> operator[](std::size_t row) const & noexcept
+        {
+            if constexpr (Col == 0) return {};
+            else return std::span<const double, Col>{Base::data() + row * Col, Col};
+        }
+
+        auto operator[](std::size_t) const && = delete;
     };
 
     // array 仅作为私有存储，外部通过分量访问器和向量运算使用 Vec3。

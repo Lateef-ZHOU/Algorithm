@@ -13,6 +13,11 @@
 
 namespace
 {
+template<std::size_t Row, std::size_t Col>
+concept MatrixShape = requires { typename LinAlg::Matrix<Row, Col>; };
+
+static_assert(!MatrixShape<std::numeric_limits<std::size_t>::max() / 2 + 2, 2>);
+
 struct IndependentAxis : Mapping<2>
 {
     [[nodiscard]] constexpr double at(std::size_t i) const noexcept override { return 2.0 * static_cast<double>(i); }
@@ -371,9 +376,12 @@ int main()
     if (!(matrix / above) || !(matrix / -above)) return 49;
 
     const LinAlg::Matrix<3, 4> equations{{{{0, 2, 1, 7}, {2, 1, 0, 4}, {1, 0, 1, 4}}}};
+    if (equations[0].data() + equations[0].size() != equations[1].data()) return 53;
     const auto solution = LinAlg::solve(equations);
     if (!solution || *solution != std::array{1.0, 2.0, 3.0}) return 51;
     const LinAlg::Matrix<2, 3> singularEquations{{{{1, 2, 3}, {2, 4, 6}}}};
     if (LinAlg::solve(singularEquations)) return 52;
+    const LinAlg::Matrix<2, 0> emptyColumns;
+    if (!emptyColumns[1].empty()) return 54;
     return 0;
 }

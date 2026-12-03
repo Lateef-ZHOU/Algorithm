@@ -1,9 +1,9 @@
 #pragma once
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
 #include <optional>
-#include <utility>
 
 #include "Matrix.h"
 
@@ -22,7 +22,8 @@ namespace LinAlg
             if (!std::isfinite(system[pivot][col]) || std::abs(system[pivot][col]) < 1e-15)
                 return std::nullopt;
 
-            std::swap(system[pivot], system[col]);
+            if (pivot != col)
+                std::ranges::swap_ranges(system[pivot], system[col]);
             for (std::size_t row = col + 1; row < N; ++row) {
                 const double factor = system[row][col] / system[col][col];
                 for (std::size_t k = col; k <= N; ++k)

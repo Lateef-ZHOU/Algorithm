@@ -109,17 +109,17 @@ protected:
                 while (i < N && candidate[i].applyDelta((*delta)(i, 0)))
                     ++i;
 
-                if (i == N) {
-                    if (const double nextSse = LinAlg::norm2(observed - predict(candidate));
-                        nextSse < sse) {
-                        for (std::size_t index = 0; index < N; ++index)
-                            ranges[index].setValue(candidate[index]);
-                        if ((sse - nextSse) / sse < tol)
-                            break;
-                        sse = nextSse;
-                        lambda *= 0.1;
-                        continue;
-                    }
+                if (const double nextSse = i == N
+                        ? LinAlg::norm2(observed - predict(candidate))
+                        : sse;
+                    nextSse < sse) {
+                    for (std::size_t index = 0; index < N; ++index)
+                        ranges[index].setValue(candidate[index]);
+                    if ((sse - nextSse) / sse < tol)
+                        break;
+                    sse = nextSse;
+                    lambda *= 0.1;
+                    continue;
                 }
             }
 

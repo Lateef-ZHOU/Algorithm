@@ -11,7 +11,6 @@
 #include <type_traits>
 #include <utility>
 
-#include "Math/Matrix.h"
 #include "ObjectPolicy.h"
 
 // 参数顺序由模型定义，迭代器只处理 N 个系数和固定的逐项上下界。
@@ -24,23 +23,39 @@ class LeastSquaresFit
 protected:
     using Parameters = std::array<double, N>;
 
-    class ParameterRange final : public LinAlg::Vec3
+    class ParameterRange final
     {
     public:
         ParameterRange(double lower, double initial, double upper)
-            : LinAlg::Vec3(lower, checkedInitial(lower, initial, upper), upper) {}
-
-    private:
-        [[nodiscard]] static double checkedInitial(double lower, double initial, double upper)
+            : lower_(lower), upper_(upper)
         {
             constexpr double infinity = std::numeric_limits<double>::infinity();
             if (!(lower <= upper) || lower == infinity || upper == -infinity)
                 throw std::invalid_argument("Invalid least-squares parameter bounds");
-            const double clamped = std::isnan(initial) ? initial : std::clamp(initial, lower, upper);
-            if (!std::isfinite(clamped))
+            if (!setValue(initial))
                 throw std::domain_error("Non-finite least-squares parameter initial value");
-            return clamped;
         }
+
+        ParameterRange(const ParameterRange &) = default;
+        ParameterRange(ParameterRange &&) = default;
+
+        [[nodiscard]] double value() const noexcept { return value_; }
+
+        [[nodiscard]] bool setValue(double value) noexcept
+        {
+            if (std::isnan(value))
+                return false;
+            const double clamped = std::clamp(value, lower_, upper_);
+            if (!std::isfinite(clamped))
+                return false;
+            value_ = clamped;
+            return true;
+        }
+
+    private:
+        const double lower_;
+        const double upper_;
+        double value_{};
     };
 
     using ParameterRanges = std::array<ParameterRange, N>;
@@ -51,7 +66,9 @@ protected:
         Parameters gradient;
     };
 
-    static_assert(ValueObject<ParameterRange>);
+    static_assert(std::is_destructible_v<ParameterRange>
+        && std::is_copy_constructible_v<ParameterRange> && std::is_move_constructible_v<ParameterRange>
+        && !std::is_copy_assignable_v<ParameterRange> && !std::is_move_assignable_v<ParameterRange>);
     static_assert(ValueObject<Evaluation>);
 
     LeastSquaresFit() = default;
@@ -74,12 +91,12 @@ protected:
     }
 
     template<std::size_t SampleCount>
-    [[nodiscard]] Parameters fit(std::span<const double, SampleCount> y, const ParameterRanges &ranges,
+    [[nodiscard]] Parameters fit(std::span<const double, SampleCount> y, ParameterRanges ranges,
                                  int maxIter = 50, double tol = 1e-6) const
     {
         Parameters params{};
         for (std::size_t j = 0; j < N; ++j)
-            params[j] = ranges[j].y();
+            params[j] = ranges[j].value();
         if (y.size() < N || maxIter <= 0)
             return params;
 
@@ -97,10 +114,17 @@ protected:
                 continue;
             }
 
-            auto next = params;
-            for (std::size_t j = 0; j < N; ++j)
-                next[j] += (*delta)[j];
-            if (!project(next, ranges) || next == params) {
+            Parameters next{};
+            bool valid = true;
+            for (std::size_t j = 0; j < N; ++j) {
+                auto &range = ranges[j];
+                if (!range.setValue(params[j] + (*delta)[j])) {
+                    valid = false;
+                    break;
+                }
+                next[j] = range.value();
+            }
+            if (!valid || next == params) {
                 lambda *= 10.0;
                 continue;
             }
@@ -122,21 +146,6 @@ protected:
     }
 
 private:
-    [[nodiscard]] static bool project(Parameters &params, const ParameterRanges &ranges) noexcept
-    {
-        bool finite = true;
-        for (std::size_t j = 0; j < N; ++j) {
-            const auto &range = ranges[j];
-            double &value = params[j];
-            if (value < range.x())
-                value = range.x();
-            else if (range.z() < value)
-                value = range.z();
-            finite = std::isfinite(value) && finite;
-        }
-        return finite;
-    }
-
     void predict(std::span<double> values, const Parameters &params) const
     {
         for (std::size_t i = 0; i < values.size(); ++i)

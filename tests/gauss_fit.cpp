@@ -71,7 +71,6 @@ private:
 
 static_assert(StationaryObject<LineFit>);
 static_assert(StationaryObject<BoundedConstantFit>);
-static_assert(std::derived_from<BoundedConstantFit::ParameterRange, LinAlg::Vec3>);
 static_assert(!std::default_initializable<BoundedConstantFit::ParameterRange>);
 
 int main()
@@ -128,9 +127,9 @@ int main()
         return 8;
 
     using Range = BoundedConstantFit::ParameterRange;
-    const Range clampedLow{-1.0, -10.0, 2.0};
-    const LinAlg::Vec3 &stored = clampedLow;
-    if (stored.x() != -1.0 || stored.y() != -1.0 || stored.z() != 2.0 || Range{-1.0, 10.0, 2.0}.y() != 2.0)
+    Range range{-1.0, -10.0, 2.0};
+    if (range.value() != -1.0 || !range.setValue(10.0) || range.value() != 2.0
+        || !range.setValue(-10.0) || range.value() != -1.0)
         return 9;
     try {
         (void)Range{2.0, 0.0, -1.0};
@@ -140,7 +139,7 @@ int main()
     }
 
     constexpr double infinity = std::numeric_limits<double>::infinity();
-    if (Range{-1.0, infinity, 2.0}.y() != 2.0)
+    if (Range{-1.0, infinity, 2.0}.value() != 2.0)
         return 11;
     for (const double initial : std::array{std::numeric_limits<double>::quiet_NaN(), infinity}) {
         try {
@@ -155,5 +154,12 @@ int main()
     const auto &p = nonFiniteSpectrum.params;
     if (p.A != infinity || p.x0 != 2.0 || p.w != 1.0 || p.d != 1.0)
         return 13;
+
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    if (range.setValue(nan) || range.value() != -1.0)
+        return 14;
+    Range unbounded{-infinity, 1.0, infinity};
+    if (unbounded.setValue(infinity) || unbounded.value() != 1.0)
+        return 15;
     return 0;
 }

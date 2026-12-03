@@ -9,7 +9,7 @@
 
 ## 通用最小二乘拟合
 
-`LeastSquaresFit<N>` 提供 Levenberg–Marquardt 迭代。参数输入为只读的 `std::array<ParameterRange, N>`，每个 `ParameterRange` 公开继承 `LinAlg::Vec3`，按下界、初值和上界构造。构造时校验区间并将初值钳入闭区间，可用无穷表示无界。非法上下界在构造时抛出 `std::invalid_argument`，钳位后仍非有限的初值抛出 `std::domain_error`。拟合通过 `x()`、`y()`、`z()` 读取这三个值，结果为 `std::array<double, N>`。目标序列以 `std::span<const double>` 在同步拟合期间借用，`x` 为零基采样下标。
+`LeastSquaresFit<N>` 提供 Levenberg–Marquardt 迭代。每个 `ParameterRange` 按下界、初值和上界构造，持有固定上下界和一个可更新的值。构造时校验区间并钳住初值，可用无穷表示无界。非法上下界抛出 `std::invalid_argument`，钳位后仍非有限的初值抛出 `std::domain_error`。拟合用一份范围副本，通过 `setValue()` 钳住候选值。钳位后为有限数时才写入，整组候选的误差改善后才替换当前系数。结果为 `std::array<double, N>`，目标序列以 `std::span` 在同步拟合期间借用，`x` 为零基采样下标。
 
 误差比较接收同样长度的观测与预测 `span`，定长视图共用样本数模板参数。预测缓冲按观测数分配，每次拟合复用一份。预测调用 `valueAt(x, params)`，默认取 `evaluate(x, params).value`，具体模型可覆写以跳过偏导计算。构造正规方程时，`evaluate()` 同时给出模型值和参数偏导。
 

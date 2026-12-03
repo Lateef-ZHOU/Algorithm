@@ -23,19 +23,11 @@ class LeastSquaresFit
 protected:
     using Parameters = std::array<double, N>;
 
-    class ParameterRange final : private LinAlg::Vec3
+    class ParameterRange final : public LinAlg::Vec3
     {
     public:
-        constexpr ParameterRange() noexcept = default;
         ParameterRange(double lower, double initial, double upper)
             : LinAlg::Vec3(lower, checkedInitial(lower, initial, upper), upper) {}
-
-        [[nodiscard]] constexpr double initial() const noexcept { return y(); }
-
-        [[nodiscard]] double clamp(double value) const noexcept
-        {
-            return clampToBounds(value, x(), z());
-        }
 
     private:
         [[nodiscard]] static double checkedInitial(double lower, double initial, double upper)
@@ -43,12 +35,7 @@ protected:
             constexpr double infinity = std::numeric_limits<double>::infinity();
             if (!(lower <= upper) || lower == infinity || upper == -infinity)
                 throw std::invalid_argument("Invalid least-squares parameter bounds");
-            return clampToBounds(initial, lower, upper);
-        }
-
-        [[nodiscard]] static double clampToBounds(double value, double lower, double upper) noexcept
-        {
-            return std::isnan(value) ? value : std::clamp(value, lower, upper);
+            return std::isnan(initial) ? initial : std::clamp(initial, lower, upper);
         }
     };
 
@@ -82,7 +69,7 @@ protected:
         Parameters params{};
         bool finite = true;
         for (std::size_t j = 0; j < N; ++j) {
-            params[j] = ranges[j].initial();
+            params[j] = ranges[j].y();
             finite = std::isfinite(params[j]) && finite;
         }
         if (!finite || y.size() < N || maxIter <= 0)
@@ -126,8 +113,13 @@ private:
     {
         bool finite = true;
         for (std::size_t j = 0; j < N; ++j) {
-            params[j] = ranges[j].clamp(params[j]);
-            finite = std::isfinite(params[j]) && finite;
+            const auto &range = ranges[j];
+            double &value = params[j];
+            if (value < range.x())
+                value = range.x();
+            else if (range.z() < value)
+                value = range.z();
+            finite = std::isfinite(value) && finite;
         }
         return finite;
     }

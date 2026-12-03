@@ -27,7 +27,7 @@ namespace LinAlg
 {
     // 行主序连续存储，通过 [row][col] 访问有效行和列。
     template<std::size_t Row, std::size_t Col>
-        requires (Col == 0 || Row <= std::numeric_limits<std::size_t>::max() / Col)
+        requires (Row > 0 && Col > 0 && Row <= std::numeric_limits<std::size_t>::max() / Col)
     class Matrix : private std::array<double, Row * Col>
     {
         using Base = std::array<double, Row * Col>;
@@ -43,14 +43,12 @@ namespace LinAlg
 
         [[nodiscard]] constexpr std::span<double, Col> operator[](std::size_t row) & noexcept
         {
-            if constexpr (Col == 0) return {};
-            else return std::span<double, Col>{Base::data() + row * Col, Col};
+            return std::span<double, Col>{Base::data() + row * Col, Col};
         }
 
         [[nodiscard]] constexpr std::span<const double, Col> operator[](std::size_t row) const & noexcept
         {
-            if constexpr (Col == 0) return {};
-            else return std::span<const double, Col>{Base::data() + row * Col, Col};
+            return std::span<const double, Col>{Base::data() + row * Col, Col};
         }
 
         auto operator[](std::size_t) const && = delete;
@@ -59,9 +57,6 @@ namespace LinAlg
         [[nodiscard]] constexpr Matrix<Row, RightCol> operator*(const Matrix<Col, RightCol> &right) const noexcept
         {
             Matrix<Row, RightCol> result;
-            if constexpr (Col == 0 || RightCol == 0)
-                return result;
-
             for (std::size_t row = 0; row < Row; ++row) {
                 const auto leftRow = (*this)[row];
                 auto resultRow = result[row];

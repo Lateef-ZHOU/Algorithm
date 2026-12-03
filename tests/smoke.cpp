@@ -16,14 +16,13 @@ namespace
 template<std::size_t Row, std::size_t Col>
 concept MatrixShape = requires { typename LinAlg::Matrix<Row, Col>; };
 
+static_assert(!MatrixShape<0, 2> && !MatrixShape<2, 0>);
 static_assert(!MatrixShape<std::numeric_limits<std::size_t>::max() / 2 + 2, 2>);
 
 template<class Left, class Right>
 concept CanMultiply = requires(const Left &left, const Right &right) { left * right; };
 
 static_assert(!CanMultiply<LinAlg::Matrix<2, 3>, LinAlg::Matrix<4, 2>>);
-static_assert(!CanMultiply<LinAlg::Matrix<std::numeric_limits<std::size_t>::max() / 2 + 2, 0>,
-                           LinAlg::Matrix<0, 2>>);
 
 struct IndependentAxis : Mapping<2>
 {
@@ -388,8 +387,6 @@ int main()
     if (!solution || *solution != std::array{1.0, 2.0, 3.0}) return 51;
     const LinAlg::Matrix<2, 3> singularEquations{{{{1, 2, 3}, {2, 4, 6}}}};
     if (LinAlg::solve(singularEquations)) return 52;
-    const LinAlg::Matrix<2, 0> emptyColumns;
-    if (!emptyColumns[1].empty()) return 54;
 
     constexpr LinAlg::Matrix<2, 3> left{{{{1, 2, 3}, {4, 5, 6}}}};
     constexpr LinAlg::Matrix<3, 4> right{{{{1, 2, 3, 4}, {5, 6, 7, 8}, {9, 10, 11, 12}}}};
@@ -399,7 +396,5 @@ int main()
         && rectangularProduct[0][2] == 50 && rectangularProduct[0][3] == 56
         && rectangularProduct[1][0] == 83 && rectangularProduct[1][1] == 98
         && rectangularProduct[1][2] == 113 && rectangularProduct[1][3] == 128);
-    constexpr auto emptyProduct = LinAlg::Matrix<2, 0>{} * LinAlg::Matrix<0, 3>{};
-    static_assert(emptyProduct[0][0] == 0 && emptyProduct[1][2] == 0);
     return 0;
 }

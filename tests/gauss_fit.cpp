@@ -2,6 +2,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <iostream>
+#include <limits>
 #include <span>
 #include <vector>
 #include "GaussianFit.h"
@@ -10,11 +11,13 @@ class LineFit final : public LeastSquaresFit<2>
 {
 public:
     explicit LineFit(const std::span<const double> &y)
-        : params(fit(y, {0.5, 0.25}, Bounds{})) {}
+        : params(fit(y, {{{-infinity, 0.5, infinity}, {-infinity, 0.25, infinity}}})) {}
 
     const Parameters params;
 
 private:
+    static constexpr double infinity = std::numeric_limits<double>::infinity();
+
     Evaluation evaluate(double x, const Parameters &p) const override
     {
         return {p[0] * x + p[1], {x, 1.0}};
@@ -25,16 +28,17 @@ class BoundedConstantFit final : public LeastSquaresFit<1>
 {
 public:
     BoundedConstantFit(const std::span<const double> &y, double initial)
-        : params(fit(y, {initial}, Bounds{{range}})) {}
+        : params(fit(y, {{{lower, initial, upper}}})) {}
 
     const Parameters params;
 
 private:
-    static constexpr Bound range{-1.0, 2.0};
+    static constexpr double lower = -1.0;
+    static constexpr double upper = 2.0;
 
     Evaluation evaluate(double, const Parameters &p) const override
     {
-        if (!(range.lower <= p[0] && p[0] <= range.upper))
+        if (!(lower <= p[0] && p[0] <= upper))
             std::abort();
         return {p[0], {1.0}};
     }

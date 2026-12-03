@@ -1,6 +1,7 @@
 #pragma once
 #include <cmath>
 #include <cstddef>
+#include <limits>
 #include <span>
 
 #include "LeastSquaresFit.h"
@@ -33,10 +34,16 @@ private:
 
     [[nodiscard]] Params fitGaussian(const std::span<const double> &y, int maxIter, double tol) const
     {
+        constexpr double infinity = std::numeric_limits<double>::infinity();
         constexpr double minWidth = 1e-6;
-        constexpr Bounds bounds{{Bound{}, Bound{}, Bound{minWidth}, Bound{}}};
         const auto [A, x0, w, d] = estimateInitial(y);
-        const auto result = fit(y, {A, x0, w, d}, bounds, maxIter, tol);
+        const ParameterRanges ranges{{
+            {-infinity, A, infinity},
+            {-infinity, x0, infinity},
+            {minWidth, w, infinity},
+            {-infinity, d, infinity}
+        }};
+        const auto result = fit(y, ranges, maxIter, tol);
         return {result[0], result[1], result[2], result[3]};
     }
 

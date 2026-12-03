@@ -10,6 +10,7 @@
 #include <type_traits>
 #include <utility>
 
+#include "Math/Matrix.h"
 #include "ObjectPolicy.h"
 
 // 参数顺序由模型定义，迭代器只处理 N 个系数和固定的逐项上下界。
@@ -22,12 +23,8 @@ class LeastSquaresFit
 protected:
     using Parameters = std::array<double, N>;
 
-    struct Bound
-    {
-        double lower = -std::numeric_limits<double>::infinity();
-        double upper = std::numeric_limits<double>::infinity();
-    };
-    using Bounds = std::array<Bound, N>;
+    // 各参数按下界、初值、上界排列，在一次拟合中只读。
+    using ParameterRanges = std::array<LinAlg::Vec3, N>;
 
     struct Evaluation
     {
@@ -35,7 +32,6 @@ protected:
         Parameters gradient;
     };
 
-    static_assert(ValueObject<Bound>);
     static_assert(ValueObject<Evaluation>);
 
     LeastSquaresFit() = default;
@@ -45,15 +41,20 @@ protected:
     [[nodiscard]] virtual Evaluation evaluate(double x, const Parameters &params) const = 0;
 
     // x 为零基采样下标。初值和候选参数都先投影到同一组闭区间，再交给模型。
-    [[nodiscard]] Parameters fit(const std::span<const double> &y, Parameters params, const Bounds &bounds,
+    [[nodiscard]] Parameters fit(const std::span<const double> &y, const ParameterRanges &ranges,
                                  int maxIter = 50, double tol = 1e-6) const
     {
         constexpr double infinity = std::numeric_limits<double>::infinity();
-        for (const auto &bound : bounds) {
-            if (!(bound.lower <= bound.upper) || bound.lower == infinity || bound.upper == -infinity)
+        Parameters params{};
+        for (std::size_t j = 0; j < N; ++j) {
+            const auto &range = ranges[j];
+            const double lower = range.x();
+            const double upper = range.z();
+            if (!(lower <= upper) || lower == infinity || upper == -infinity)
                 throw std::invalid_argument("Invalid least-squares parameter bounds");
+            params[j] = range.y();
         }
-        if (!project(params, bounds) || y.size() < N || maxIter <= 0)
+        if (!project(params, ranges) || y.size() < N || maxIter <= 0)
             return params;
 
         double lambda = 1e-3;
@@ -69,7 +70,7 @@ protected:
             auto next = params;
             for (std::size_t j = 0; j < N; ++j)
                 next[j] += (*delta)[j];
-            if (!project(next, bounds) || next == params) {
+            if (!project(next, ranges) || next == params) {
                 lambda *= 10.0;
                 continue;
             }
@@ -90,12 +91,12 @@ protected:
     }
 
 private:
-    [[nodiscard]] static bool project(Parameters &params, const Bounds &bounds) noexcept
+    [[nodiscard]] static bool project(Parameters &params, const ParameterRanges &ranges) noexcept
     {
         bool finite = true;
         for (std::size_t j = 0; j < N; ++j) {
             if (!std::isnan(params[j]))
-                params[j] = std::clamp(params[j], bounds[j].lower, bounds[j].upper);
+                params[j] = std::clamp(params[j], ranges[j].x(), ranges[j].z());
             finite = std::isfinite(params[j]) && finite;
         }
         return finite;

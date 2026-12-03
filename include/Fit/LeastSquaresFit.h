@@ -90,7 +90,7 @@ protected:
             observed[i][0] = y[i];
 
         double lambda = 1e-3;
-        double sse = sumSquaredError(observed, predict(ranges));
+        double sse = LinAlg::norm2(observed - predict(ranges));
         for (int iter = 0; iter < maxIter; ++iter) {
             auto [coefficients, rhs] = normalEquations(observed, evaluate(ranges), lambda);
             const auto delta = LinAlg::solveByPivotedGaussianElimination(std::move(coefficients), std::move(rhs));
@@ -111,7 +111,7 @@ protected:
             }
 
             if (updated == N && changed) {
-                const double nextSse = sumSquaredError(observed, predict(ranges));
+                const double nextSse = LinAlg::norm2(observed - predict(ranges));
                 if (nextSse < sse) {
                     const double improvement = (sse - nextSse) / (sse + 1e-30);
                     sse = nextSse;
@@ -131,12 +131,6 @@ protected:
     }
 
 private:
-    [[nodiscard]] static double sumSquaredError(const LinAlg::ColumnVector<SampleCount> &observed,
-                                                const LinAlg::ColumnVector<SampleCount> &predicted) noexcept
-    {
-        return LinAlg::norm2(observed - predicted);
-    }
-
     [[nodiscard]] static std::pair<LinAlg::SquareMatrix<N>, LinAlg::ColumnVector<N>>
     normalEquations(const LinAlg::ColumnVector<SampleCount> &observed, const Evaluation &evaluation,
                     double lambda) noexcept

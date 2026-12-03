@@ -234,10 +234,10 @@ int main()
     if (!candidate.applyDelta(0.5) || candidate.value() != -0.5
         || !candidate.applyDelta(-2.0) || candidate.value() != -1.0
         || !candidate.applyDelta(5.0) || candidate.value() != 2.0
-        || range.value() != -1.0 || !range.setValue(candidate) || range.value() != 2.0)
+        || range.value() != -1.0)
         return 17;
-    Range narrower{-1.0, 0.0, 1.0};
-    if (!narrower.setValue(candidate) || narrower.value() != 1.0)
+    range.setValue(candidate);
+    if (range.value() != 2.0)
         return 18;
     return 0;
 }

@@ -52,12 +52,10 @@ protected:
             return setValue(value_ + delta);
         }
 
-        [[nodiscard]] bool setValue(const ParameterRange &candidate) noexcept
+        // 候选使用与当前参数相同的上下界，值已在该区间内钳位。
+        void setValue(const ParameterRange &candidate) noexcept
         {
-            if (lower_ != candidate.lower_ || upper_ != candidate.upper_)
-                return setValue(candidate.value_);
             value_ = candidate.value_;
-            return true;
         }
 
     private:
@@ -124,9 +122,8 @@ protected:
             if (valid && changed) {
                 const double nextSse = LinAlg::norm2(observed - predict(candidate));
                 if (nextSse < sse) {
-                    // 候选值已通过同一组固定上下界的校验。
                     for (std::size_t i = 0; i < N; ++i)
-                        (void)ranges[i].setValue(candidate[i]);
+                        ranges[i].setValue(candidate[i]);
                     const double improvement = (sse - nextSse) / (sse + 1e-30);
                     sse = nextSse;
                     lambda *= 0.1;

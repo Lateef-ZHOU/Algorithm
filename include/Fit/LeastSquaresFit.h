@@ -102,8 +102,8 @@ protected:
         double sse = LinAlg::norm2(observed - predict(ranges));
         for (int iter = 0; iter < maxIter; ++iter) {
             auto [coefficients, rhs] = normalEquations(observed, evaluate(ranges), lambda);
-            const auto delta = LinAlg::solveByPivotedGaussianElimination(std::move(coefficients), std::move(rhs));
-            if (delta) {
+            if (const auto delta = LinAlg::solveByPivotedGaussianElimination(
+                    std::move(coefficients), std::move(rhs))) {
                 auto candidate = ranges;
                 std::size_t i = 0;
                 while (i < N && candidate[i].applyDelta((*delta)(i, 0)))

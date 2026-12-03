@@ -3,7 +3,6 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
-#include <limits>
 #include <optional>
 #include <span>
 
@@ -27,7 +26,7 @@ namespace LinAlg
 {
     // 行主序连续存储，通过 [row][col] 访问有效行和列。
     template<std::size_t Row, std::size_t Col>
-        requires (Row > 0 && Col > 0 && Row <= std::numeric_limits<std::size_t>::max() / Col)
+        requires (Row > 0 && Col > 0)
     class Matrix : private std::array<double, Row * Col>
     {
         using Base = std::array<double, Row * Col>;

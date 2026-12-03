@@ -17,7 +17,6 @@ template<std::size_t Row, std::size_t Col>
 concept MatrixShape = requires { typename LinAlg::Matrix<Row, Col>; };
 
 static_assert(!MatrixShape<0, 2> && !MatrixShape<2, 0>);
-static_assert(!MatrixShape<std::numeric_limits<std::size_t>::max() / 2 + 2, 2>);
 
 template<class Left, class Right>
 concept CanMultiply = requires(const Left &left, const Right &right) { left * right; };

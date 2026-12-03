@@ -134,6 +134,12 @@ namespace LinAlg
             return result;
         }
 
+        constexpr void scaleDiagonal(double factor) noexcept
+        {
+            for (std::size_t i = 0; i < N; ++i)
+                (*this)[i][i] *= factor;
+        }
+
         [[nodiscard]] constexpr double determinant() const noexcept
         {
             if constexpr (N <= 3) {

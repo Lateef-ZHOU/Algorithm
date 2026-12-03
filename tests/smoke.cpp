@@ -174,6 +174,12 @@ static_assert([] {
     return zero && (*zero)(0, 0) == 0.0 && noexcept(matrix / 2.0);
 }());
 static_assert([] {
+    LinAlg::SquareMatrix<2> matrix{2.0, 3.0, -5.0, 7.0};
+    matrix.scaleDiagonal(-2.0);
+    return matrix(0, 0) == -4.0 && matrix(1, 1) == -14.0
+        && matrix(0, 1) == 3.0 && matrix(1, 0) == -5.0;
+}());
+static_assert([] {
     constexpr SO3 identity = SO3::Identity();
     constexpr auto inverse = identity.inverseRotation();
     constexpr auto product = identity * inverse;
@@ -191,6 +197,8 @@ template<class T> concept PublicMatrixMutation = requires(T &v) { v(0, 0) = 2.0;
 static_assert(!PublicMatrixMutation<SO3>);
 template<class T> concept PublicRowMutation = requires(T &v) { v[0][0] = 2.0; };
 static_assert(!PublicRowMutation<SO3> && PublicRowMutation<LinAlg::SquareMatrix<3>>);
+template<class T> concept PublicDiagonalScaling = requires(T &v) { v.scaleDiagonal(2.0); };
+static_assert(!PublicDiagonalScaling<SO3> && PublicDiagonalScaling<LinAlg::SquareMatrix<3>>);
 static_assert(std::is_same_v<LinAlg::RowVector<3>, LinAlg::Matrix<1, 3>>);
 static_assert(std::is_same_v<LinAlg::ColumnVector<3>, LinAlg::Matrix<3, 1>>);
 static_assert(!PublicMatrixMutation<LinAlg::SquareMatrix<3>>);

@@ -150,16 +150,15 @@ private:
         return sse;
     }
 
-    [[nodiscard]] static std::pair<LinAlg::Matrix<N, N>, LinAlg::ColumnVector<N>>
+    [[nodiscard]] static std::pair<LinAlg::SquareMatrix<N>, LinAlg::ColumnVector<N>>
     normalEquations(const SampleMatrix<1> &observed, const Evaluation &evaluation, double lambda) noexcept
     {
         const auto &[jacobian, predicted] = evaluation;
         const auto transposed = jacobian.transpose();
-        auto coefficients = transposed * jacobian;
+        LinAlg::SquareMatrix<N> coefficients{transposed * jacobian};
         const auto residuals = observed - predicted;
         // JᵀJ 已包含一份对角线，缩放后即加入阻尼项。
-        for (std::size_t j = 0; j < N; ++j)
-            coefficients[j][j] *= 1.0 + lambda;
+        coefficients.scaleDiagonal(1.0 + lambda);
         return {std::move(coefficients), transposed * residuals};
     }
 };

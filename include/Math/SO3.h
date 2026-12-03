@@ -19,6 +19,7 @@ class SO3 : public LinAlg::SquareMatrix<3>
 {
     using Base = LinAlg::SquareMatrix<3>;
     using Base::operator[];
+    using Base::scaleDiagonal;
 
 public:
     constexpr SO3() noexcept : Base(Base::Identity()) {} // 单位朝向

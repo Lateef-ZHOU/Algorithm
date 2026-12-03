@@ -110,8 +110,8 @@ protected:
                     ++i;
 
                 if (i == N) {
-                    const double nextSse = LinAlg::norm2(observed - predict(candidate));
-                    if (nextSse < sse) {
+                    if (const double nextSse = LinAlg::norm2(observed - predict(candidate));
+                        nextSse < sse) {
                         for (std::size_t index = 0; index < N; ++index)
                             ranges[index].setValue(candidate[index]);
                         const double improvement = (sse - nextSse) / sse;

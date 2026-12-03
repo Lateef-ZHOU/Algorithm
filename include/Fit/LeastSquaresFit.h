@@ -77,12 +77,8 @@ protected:
 
     [[nodiscard]] virtual Evaluation evaluate(double x, const ParameterRanges &params) const = 0;
 
-    // 第 i 项对应 x = i，覆写时填满整个预测视图。
-    virtual void predict(std::span<double> values, const ParameterRanges &params) const
-    {
-        for (std::size_t i = 0; i < values.size(); ++i)
-            values[i] = evaluate(static_cast<double>(i), params).value;
-    }
+    // 模型填满整个预测视图，第 i 项对应 x = i。
+    virtual void predict(std::span<double> values, const ParameterRanges &params) const = 0;
 
     // x 为零基采样下标。直接在范围副本上迭代，候选被拒绝时恢复上一组值。
     [[nodiscard]] const ParameterRanges fit(const std::span<const double> &y, const ParameterRanges &ranges,

@@ -22,6 +22,14 @@ public:
 private:
     static constexpr double infinity = std::numeric_limits<double>::infinity();
 
+    void predict(std::span<double> values, const ParameterRanges &p) const override
+    {
+        const double slope = p[0].value();
+        const double intercept = p[1].value();
+        for (std::size_t i = 0; i < values.size(); ++i)
+            values[i] = slope * static_cast<double>(i) + intercept;
+    }
+
     Evaluation evaluate(double x, const ParameterRanges &p) const override
     {
         return {p[0].value() * x + p[1].value(), {x, 1.0}};
@@ -80,6 +88,12 @@ public:
     const ParameterRanges params;
 
 private:
+    void predict(std::span<double> values, const ParameterRanges &p) const override
+    {
+        const double value = p[0].value();
+        std::ranges::fill(values, value * value);
+    }
+
     Evaluation evaluate(double, const ParameterRanges &p) const override
     {
         const double value = p[0].value();

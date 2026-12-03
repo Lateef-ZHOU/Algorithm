@@ -7,6 +7,7 @@
 #include <span>
 #include <stdexcept>
 #include <type_traits>
+#include <utility>
 
 #include "Math/Matrix.h"
 #include "ObjectPolicy.h"
@@ -16,8 +17,6 @@ template<std::size_t N, std::size_t SampleCount>
     requires (N > 0 && SampleCount != std::dynamic_extent)
 class LeastSquaresFit
 {
-    using Matrix = LinAlg::Matrix<N, N + 1>;
-
 protected:
     using Parameters = std::array<double, N>;
 
@@ -91,7 +90,8 @@ protected:
         double lambda = 1e-3;
         double sse = sumSquaredError(y, predict(ranges));
         for (int iter = 0; iter < maxIter; ++iter) {
-            const auto delta = LinAlg::solve(normalEquations(y, evaluate(ranges), lambda));
+            auto [coefficients, rhs] = normalEquations(y, evaluate(ranges), lambda);
+            const auto delta = LinAlg::solve(std::move(coefficients), std::move(rhs));
             if (!delta) {
                 lambda *= 10.0;
                 continue;
@@ -103,7 +103,7 @@ protected:
             for (; updated < N; ++updated) {
                 auto &range = ranges[updated];
                 previous[updated] = range.value();
-                if (!range.setValue(previous[updated] + (*delta)[updated]))
+                if (!range.setValue(previous[updated] + (*delta)(updated, 0)))
                     break;
                 changed = changed || range.value() != previous[updated];
             }
@@ -140,22 +140,23 @@ private:
         return sse;
     }
 
-    [[nodiscard]] static Matrix normalEquations(std::span<const double, SampleCount> y,
-                                                const Evaluations &evaluations, double lambda) noexcept
+    [[nodiscard]] static std::pair<LinAlg::Matrix<N, N>, LinAlg::ColumnVector<N>>
+    normalEquations(std::span<const double, SampleCount> y, const Evaluations &evaluations, double lambda) noexcept
     {
-        Matrix system{};
+        std::pair<LinAlg::Matrix<N, N>, LinAlg::ColumnVector<N>> equations;
+        auto &[coefficients, rhs] = equations;
         for (std::size_t i = 0; i < y.size(); ++i) {
             const auto &[value, gradient] = evaluations[i];
             const double residual = y[i] - value;
             for (std::size_t r = 0; r < N; ++r) {
-                system[r][N] += gradient[r] * residual;
+                rhs[r][0] += gradient[r] * residual;
                 for (std::size_t c = 0; c < N; ++c)
-                    system[r][c] += gradient[r] * gradient[c];
+                    coefficients[r][c] += gradient[r] * gradient[c];
             }
         }
         for (std::size_t j = 0; j < N; ++j)
-            system[j][j] *= 1.0 + lambda;
-        return system;
+            coefficients[j][j] *= 1.0 + lambda;
+        return equations;
     }
 };
 

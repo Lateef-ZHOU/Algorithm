@@ -7,6 +7,7 @@
 #include <optional>
 #include <span>
 #include <type_traits>
+#include <utility>
 
 // 定长线性代数。元素下标须在矩阵范围内，数值及中间运算结果须有限。
 // 旋转的指数、对数和投影由 SO3.h 提供。
@@ -240,39 +241,47 @@ namespace LinAlg
         return std::sqrt(norm2(vector));
     }
 
-    // 最后一列为方程右端项。消元在传入矩阵的副本中进行。
-    template<std::size_t N, std::size_t Columns>
-        requires (Columns == N + 1)
-    [[nodiscard]] std::optional<std::array<double, N>> solve(Matrix<N, Columns> system) noexcept
+    // 解 Ax = b。系数矩阵和右端列向量按值传入。
+    template<std::size_t N>
+    [[nodiscard]] std::optional<ColumnVector<N>> solve(Matrix<N, N> coefficients, ColumnVector<N> rhs) noexcept
     {
         for (std::size_t col = 0; col < N; ++col) {
             std::size_t pivot = col;
             for (std::size_t row = col + 1; row < N; ++row)
-                if (std::abs(system[row][col]) > std::abs(system[pivot][col]))
+                if (std::abs(coefficients[row][col]) > std::abs(coefficients[pivot][col]))
                     pivot = row;
-            if (!std::isfinite(system[pivot][col]) || std::abs(system[pivot][col]) < 1e-15)
+            const double diagonal = coefficients[pivot][col];
+            if (!std::isfinite(diagonal) || std::abs(diagonal) < 1e-15)
                 return std::nullopt;
 
-            if (pivot != col)
-                std::ranges::swap_ranges(system[pivot], system[col]);
+            if (pivot != col) {
+                std::ranges::swap_ranges(coefficients[pivot], coefficients[col]);
+                std::swap(rhs[pivot][0], rhs[col][0]);
+            }
+            const auto pivotRow = coefficients[col];
+            const double pivotRhs = rhs[col][0];
             for (std::size_t row = col + 1; row < N; ++row) {
-                const double factor = system[row][col] / system[col][col];
-                for (std::size_t k = col; k <= N; ++k)
-                    system[row][k] -= factor * system[col][k];
+                auto target = coefficients[row];
+                const double factor = target[col] / diagonal;
+                for (std::size_t k = col; k < N; ++k)
+                    target[k] -= factor * pivotRow[k];
+                rhs[row][0] -= factor * pivotRhs;
             }
         }
 
-        std::array<double, N> solution{};
+        // 回代时从后往前将右端值替换为解。
         for (std::size_t row = N; row > 0;) {
             --row;
-            double value = system[row][N];
+            const auto rowCoefficients = coefficients[row];
+            double value = rhs[row][0];
             for (std::size_t col = row + 1; col < N; ++col)
-                value -= system[row][col] * solution[col];
-            solution[row] = value / system[row][row];
-            if (!std::isfinite(solution[row]))
+                value -= rowCoefficients[col] * rhs[col][0];
+            const double solved = value / rowCoefficients[row];
+            if (!std::isfinite(solved))
                 return std::nullopt;
+            rhs[row][0] = solved;
         }
-        return solution;
+        return rhs;
     }
 } // namespace LinAlg
 

@@ -9,7 +9,7 @@
 
 `Math/Matrix.h` 提供 `LinAlg::Matrix<Row, Col>`，以单个 `std::array<double, Row * Col>` 按行主序存储。编译期要求行列数均为正。矩阵默认初始化为零，可按行构造。左值矩阵的 `[row]` 借出该行的定长 `span`，通过 `[row][col]` 访问元素。同尺寸矩阵可逐元素加减，`matrix * scalar` 可数乘，结果均为 `Matrix<Row, Col>`。`matrix / scalar` 返回 `std::optional<Matrix<Row, Col>>`，除数绝对值小于 `1e-12` 时返回 `std::nullopt`。`Matrix<Row, Col>` 可乘 `Matrix<Col, RightCol>`，返回 `Matrix<Row, RightCol>`。`transpose()` 返回 `Matrix<Col, Row>`，原 `[row][col]` 的值位于结果的 `[col][row]`。
 
-`LinAlg::solve()` 定义在 `Math/Matrix.h` 中，按值接收 `Matrix<N, N + 1>`，最后一列为右端项。求解使用选主元的高斯消元，主元非有限或绝对值小于 `1e-15`、回代结果非有限时返回 `std::nullopt`。
+`LinAlg::solve()` 定义在 `Math/Matrix.h` 中，按值接收系数矩阵 `Matrix<N, N>` 和右端列向量 `ColumnVector<N>`，返回 `std::optional<ColumnVector<N>>`。求解使用选主元的高斯消元，主元非有限或绝对值小于 `1e-15`、回代结果非有限时返回 `std::nullopt`。
 
 `LinAlg::SquareMatrix<N>` 继承 `Matrix<N, N>`，提供单位矩阵、行列式、代数余子式和求逆。三阶及以下按余子式展开行列式，高阶用选主元消元。`cofactor(row, col)` 按零基下标删去指定行和列，再将子矩阵的行列式乘以 `(-1)^(row + col)`，`1×1` 方阵的代数余子式为 `1`。`inverse()` 用伴随矩阵求逆，行列式绝对值小于 `1e-15` 时返回空。
 
@@ -19,7 +19,7 @@
 
 `LeastSquaresFit<N, SampleCount>` 提供 Levenberg–Marquardt 迭代。`N` 为参数个数，`SampleCount` 为编译期确定的观测点数。每个 `ParameterRange` 按下界、初值和上界构造，持有固定上下界和一个可更新的值。构造时校验区间并钳住初值，可用无穷表示无界。非法上下界抛出 `std::invalid_argument`，钳位后仍非有限的初值抛出 `std::domain_error`。拟合在按值传入的 `ParameterRanges` 上迭代，通过 `setValue()` 钳位并试写候选值。整组候选的误差改善后保留新值，拒绝候选时恢复旧值。拟合返回该 `const ParameterRanges`，目标序列以定长 `std::span` 在同步拟合期间借用，`x` 为零基采样下标。
 
-`fit()`、整行预测和误差比较共用类模板给出的 `SampleCount`。每个模型实现纯虚函数 `predict()`，按值返回 `std::array<double, SampleCount>`，第 `i` 项对应 `x = i`。误差计算以同样长度的只读视图比较观测和预测。构造正规方程前，`fit()` 调用纯虚函数 `evaluate()` 返回整行 `std::array<Evaluation, SampleCount>`，再把观测和组合求值结果交给 `normalEquations()`。拟合器调用 `LinAlg::solve()` 求参数增量。
+`fit()`、整行预测和误差比较共用类模板给出的 `SampleCount`。每个模型实现纯虚函数 `predict()`，按值返回 `std::array<double, SampleCount>`，第 `i` 项对应 `x = i`。误差计算以同样长度的只读视图比较观测和预测。构造正规方程前，`fit()` 调用纯虚函数 `evaluate()` 返回整行 `std::array<Evaluation, SampleCount>`，再把观测和组合求值结果交给 `normalEquations()`。拟合器把得到的系数矩阵和右端列向量交给 `LinAlg::solve()`，得到参数增量列向量。
 
 `GaussianFit.h` 的 `GaussFit<SampleCount>` 给出带常数本底的单峰高斯模型。点数可由调用方显式指定，也可从传入的定长 `span` 推导。高斯在循环外读取参数，并返回整行预测数组。整行预测和组合求值共用指数表达式。预分析器用谱两端估计本底，用最高频点和半高宽给出初值。峰宽下界为 `1e-6` bin。范围对象拒绝非有限初值时，高斯直接返回预分析结果。结果以只读 `params` 提供。
 

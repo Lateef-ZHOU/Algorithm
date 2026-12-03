@@ -47,9 +47,9 @@ protected:
             return true;
         }
 
-        [[nodiscard]] bool setValue(double direction, double step) noexcept
+        [[nodiscard]] bool applyDelta(double delta) noexcept
         {
-            return setValue(value_ + direction * step);
+            return setValue(value_ + delta);
         }
 
         [[nodiscard]] bool setValue(const ParameterRange &candidate) noexcept
@@ -114,7 +114,7 @@ protected:
             bool valid = true;
             bool changed = false;
             for (std::size_t i = 0; i < N; ++i) {
-                if (!candidate[i].setValue((*delta)(i, 0), 1.0)) {
+                if (!candidate[i].applyDelta((*delta)(i, 0))) {
                     valid = false;
                     break;
                 }

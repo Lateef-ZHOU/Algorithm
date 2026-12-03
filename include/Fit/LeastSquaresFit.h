@@ -18,8 +18,6 @@ template<std::size_t N, std::size_t SampleCount>
 class LeastSquaresFit
 {
 protected:
-    using Parameters = std::array<double, N>;
-
     class ParameterRange final
     {
     public:
@@ -78,7 +76,7 @@ protected:
     // 预测列向量的第 i 行对应 x = i。
     [[nodiscard]] virtual LinAlg::ColumnVector<SampleCount> predict(const ParameterRanges &params) const = 0;
 
-    // x 为零基采样下标。直接在范围副本上迭代，候选被拒绝时恢复上一组值。
+    // x 为零基采样下标。每轮在参数副本上评估候选，误差下降后提交候选值。
     [[nodiscard]] const ParameterRanges fit(std::span<const double, SampleCount> y, ParameterRanges ranges,
                                             int maxIter = 50, double tol = 1e-6) const
     {
@@ -99,20 +97,24 @@ protected:
                 continue;
             }
 
-            Parameters previous{};
-            std::size_t updated = 0;
+            auto candidate = ranges;
+            bool valid = true;
             bool changed = false;
-            for (; updated < N; ++updated) {
-                auto &range = ranges[updated];
-                previous[updated] = range.value();
-                if (!range.setValue(previous[updated] + (*delta)(updated, 0)))
+            for (std::size_t i = 0; i < N; ++i) {
+                const double current = ranges[i].value();
+                if (!candidate[i].setValue(current + (*delta)(i, 0))) {
+                    valid = false;
                     break;
-                changed = changed || range.value() != previous[updated];
+                }
+                changed = changed || candidate[i].value() != current;
             }
 
-            if (updated == N && changed) {
-                const double nextSse = LinAlg::norm2(observed - predict(ranges));
+            if (valid && changed) {
+                const double nextSse = LinAlg::norm2(observed - predict(candidate));
                 if (nextSse < sse) {
+                    // 候选值已通过同一组固定上下界的校验。
+                    for (std::size_t i = 0; i < N; ++i)
+                        (void)ranges[i].setValue(candidate[i].value());
                     const double improvement = (sse - nextSse) / (sse + 1e-30);
                     sse = nextSse;
                     lambda *= 0.1;
@@ -122,9 +124,6 @@ protected:
                 }
             }
 
-            // 备份值已通过同一组固定上下界的校验，可直接恢复。
-            for (std::size_t j = 0; j < updated; ++j)
-                (void)ranges[j].setValue(previous[j]);
             lambda *= 10.0;
         }
         return ranges;

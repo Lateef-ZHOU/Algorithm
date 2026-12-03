@@ -225,7 +225,7 @@ int main()
     if (unbounded.setValue(infinity) || unbounded.value() != 1.0)
         return 15;
 
-    // 平方模型从 0.1 出发时首步越过最优点，误差增加后恢复初值。
+    // 平方模型从 0.1 出发时首步越过最优点，误差增加时保留初值。
     const SquaredFit rejected(std::array<double, 3>{1.0, 1.0, 1.0});
     if (rejected.params[0].value() != 0.1)
         return 16;

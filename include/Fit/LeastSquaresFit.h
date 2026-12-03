@@ -147,13 +147,12 @@ private:
         auto &[coefficients, rhs] = equations;
         for (std::size_t i = 0; i < y.size(); ++i) {
             const auto &[value, gradient] = evaluations[i];
-            const double residual = y[i] - value;
-            for (std::size_t r = 0; r < N; ++r) {
-                rhs[r][0] += gradient[r] * residual;
-                for (std::size_t c = 0; c < N; ++c)
-                    coefficients[r][c] += gradient[r] * gradient[c];
-            }
+            const LinAlg::RowVector<N> gradientRow{{gradient}};
+            const auto gradientColumn = gradientRow.transpose();
+            coefficients = coefficients + gradientColumn * gradientRow;
+            rhs = rhs + gradientColumn * (y[i] - value);
         }
+        // 外积之和已包含一份对角线，缩放后即加入阻尼项。
         for (std::size_t j = 0; j < N; ++j)
             coefficients[j][j] *= 1.0 + lambda;
         return equations;

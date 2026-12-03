@@ -426,6 +426,12 @@ int main()
         && rectangularProduct[1][0] == 83 && rectangularProduct[1][1] == 98
         && rectangularProduct[1][2] == 113 && rectangularProduct[1][3] == 128);
 
+    constexpr auto transposedRectangle = left.transpose();
+    static_assert(std::is_same_v<decltype(transposedRectangle), const LinAlg::Matrix<3, 2>>);
+    static_assert(transposedRectangle[0][0] == 1 && transposedRectangle[0][1] == 4
+        && transposedRectangle[1][0] == 2 && transposedRectangle[1][1] == 5
+        && transposedRectangle[2][0] == 3 && transposedRectangle[2][1] == 6);
+
     constexpr LinAlg::SquareMatrix<3> square{{{{0, 2, 1}, {2, 1, 0}, {1, 1, 1}}}};
     static_assert(std::is_convertible_v<const LinAlg::SquareMatrix<3> *, const LinAlg::Matrix<3, 3> *>);
     static_assert(square.determinant() == -3 && square.cofactor(0, 0) == 1

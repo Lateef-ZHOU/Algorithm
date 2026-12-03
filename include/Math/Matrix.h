@@ -104,6 +104,17 @@ namespace LinAlg
             }
             return result;
         }
+
+        [[nodiscard]] constexpr Matrix<Col, Row> transpose() const noexcept
+        {
+            Matrix<Col, Row> result;
+            for (std::size_t row = 0; row < Row; ++row) {
+                const auto sourceRow = (*this)[row];
+                for (std::size_t col = 0; col < Col; ++col)
+                    result[col][row] = sourceRow[col];
+            }
+            return result;
+        }
     };
 
     template<std::size_t N>

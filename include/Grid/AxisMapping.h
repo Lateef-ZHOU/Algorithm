@@ -148,4 +148,3 @@ concept MonotonicMappingLike = MappingLike<T> && std::derived_from<T, MonotonicM
 
 static_assert(std::is_abstract_v<Mapping<1>> && std::has_virtual_destructor_v<Mapping<1>>);
 static_assert(std::is_abstract_v<MonotonicMapping> && std::has_virtual_destructor_v<MonotonicMapping>);
-static_assert(ValueObject<LinearMapping<0.0, 1.0, 1>>);

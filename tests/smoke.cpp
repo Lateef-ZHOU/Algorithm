@@ -89,6 +89,7 @@ static_assert(ValueObject<AxisEdges> && ValueObject<DescendingEdges>
     && ValueObject<RepeatedEdges> && ValueObject<DescendingRepeatedEdges>
     && ValueObject<LookupValues> && ValueObject<FlatEdges<2>>);
 static_assert(ValueObject<MissingCoordinates> && ValueObject<WrongCoordinateCount>);
+static_assert(ValueObject<LinearAxis>);
 static_assert(ValueObject<TableMapping<AxisEdges>>);
 static_assert(ValueObject<MonotonicTableAxis>);
 static_assert(TableGeneratorLike<AxisEdges> && !std::default_initializable<AxisEdges>);

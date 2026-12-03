@@ -110,16 +110,14 @@ protected:
 
             auto candidate = ranges;
             bool valid = true;
-            bool changed = false;
             for (std::size_t i = 0; i < N; ++i) {
                 if (!candidate[i].applyDelta((*delta)(i, 0))) {
                     valid = false;
                     break;
                 }
-                changed = changed || candidate[i].value() != ranges[i].value();
             }
 
-            if (valid && changed) {
+            if (valid) {
                 const double nextSse = LinAlg::norm2(observed - predict(candidate));
                 if (nextSse < sse) {
                     for (std::size_t i = 0; i < N; ++i)

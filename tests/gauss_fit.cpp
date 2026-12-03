@@ -189,6 +189,11 @@ int main()
     if (oneIteration.params[0].value() != 2.0 || !oneIteration.hasCallCounts(2, 1))
         return 8;
 
+    // 两轮都钳回上界，分别计算误差，并因误差相等继续迭代。
+    const BoundedConstantFit atUpperBound(boundedSamples, 2.0, 2);
+    if (atUpperBound.params[0].value() != 2.0 || !atUpperBound.hasCallCounts(3, 2))
+        return 19;
+
     using Range = BoundedConstantFit::ParameterRange;
     Range range{-1.0, -10.0, 2.0};
     if (range.value() != -1.0 || !range.setValue(10.0) || range.value() != 2.0

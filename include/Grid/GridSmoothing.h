@@ -3,6 +3,7 @@
 #include <concepts>
 #include <cstddef>
 #include <memory>
+#include <span>
 
 #include "Grid2D.h"
 #include "Math/Matrix.h"
@@ -10,19 +11,15 @@
 namespace GridSmoothingDetail
 {
 template<Grid2DLike Grid>
-    requires std::default_initializable<Grid>
-[[nodiscard]] std::shared_ptr<const Grid> smoothAlongRows(
-    const std::shared_ptr<const Grid> &source, const LinAlg::Vec3 &weights)
+void smoothAlongRows(
+    const Grid &source,
+    std::span<double, Grid::RowAxisType::count * Grid::ColumnAxisType::count> output,
+    const LinAlg::Vec3 &weights)
 {
     using BaseGrid = Grid2D<typename Grid::RowAxisType, typename Grid::ColumnAxisType>;
     constexpr auto rows = static_cast<std::ptrdiff_t>(Grid::RowAxisType::count);
     constexpr auto columns = Grid::ColumnAxisType::count;
-    if (!source)
-        return {};
-
-    auto result = std::make_shared<Grid>();
-    const BaseGrid &input = *source;
-    BaseGrid &output = *result;
+    const BaseGrid &input = source;
 
 #pragma omp parallel for schedule(static)
     for (std::ptrdiff_t index = 0; index < rows; ++index) {
@@ -36,22 +33,20 @@ template<Grid2DLike Grid>
                 + input[rowOffset + col] * weights.y()
                 + input[afterOffset + col] * weights.z();
     }
-    return result;
 }
 
 template<Grid2DLike Grid>
     requires std::default_initializable<Grid>
 [[nodiscard]] std::shared_ptr<const Grid> smoothAlongColumns(
-    const std::shared_ptr<const Grid> &source, const LinAlg::Vec3 &weights)
+    std::span<const double> input, const LinAlg::Vec3 &weights)
 {
     using BaseGrid = Grid2D<typename Grid::RowAxisType, typename Grid::ColumnAxisType>;
     constexpr auto rows = static_cast<std::ptrdiff_t>(Grid::RowAxisType::count);
     constexpr auto columns = Grid::ColumnAxisType::count;
-    if (!source)
+    if (input.size() != Grid::RowAxisType::count * columns)
         return {};
 
     auto result = std::make_shared<Grid>();
-    const BaseGrid &input = *source;
     BaseGrid &output = *result;
 
 #pragma omp parallel for schedule(static)
@@ -84,9 +79,12 @@ template<Grid2DLike Grid>
     const double columnSum = columnWeights.x() + columnWeights.y() + columnWeights.z();
     const auto vertical = rowWeights / rowSum;
     const auto horizontal = columnWeights / columnSum;
-    if (!vertical || !horizontal)
+    if (!source || !vertical || !horizontal)
         return {};
 
-    const auto intermediate = smoothAlongRows(source, *vertical);
-    return smoothAlongColumns(intermediate, *horizontal);
+    constexpr auto count = Grid::RowAxisType::count * Grid::ColumnAxisType::count;
+    const auto storage = std::make_unique<double[]>(count);
+    const std::span<double, count> intermediate{storage.get(), count};
+    smoothAlongRows(*source, intermediate, *vertical);
+    return smoothAlongColumns<Grid>(intermediate, *horizontal);
 }

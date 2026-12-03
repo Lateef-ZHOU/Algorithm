@@ -96,8 +96,10 @@ protected:
             return ranges;
 
         LinAlg::ColumnVector<SampleCount> observed;
-        for (std::size_t i = 0; i < y.size(); ++i)
-            observed[i][0] = y[i];
+        std::ranges::for_each(std::views::iota(std::size_t{0}, SampleCount),
+            [&observed, &y](std::size_t index) {
+                observed[index][0] = y[index];
+            });
 
         double lambda = 1e-3;
         double sse = LinAlg::norm2(observed - predict(ranges));

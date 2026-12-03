@@ -119,10 +119,10 @@ protected:
                     for (std::size_t index = 0; index < N; ++index)
                         ranges[index].setValue(candidate[index]);
                     const double improvement = (sse - nextSse) / sse;
-                    sse = nextSse;
-                    lambda *= 0.1;
                     if (improvement < tol)
                         break;
+                    sse = nextSse;
+                    lambda *= 0.1;
                     continue;
                 }
             }

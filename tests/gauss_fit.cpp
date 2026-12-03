@@ -1,5 +1,6 @@
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdlib>
 #include <iostream>
 #include <limits>
@@ -26,9 +27,17 @@ private:
 
 class BoundedConstantFit final : public LeastSquaresFit<1>
 {
+    mutable std::size_t valueCalls_ = 0;
+    mutable std::size_t combinedCalls_ = 0;
+
 public:
-    BoundedConstantFit(const std::span<const double> &y, double initial)
-        : params(fit(y, {{{lower, initial, upper}}})) {}
+    BoundedConstantFit(const std::span<const double> &y, double initial, int maxIter = 50)
+        : params(fit(y, {{{lower, initial, upper}}}, maxIter)) {}
+
+    [[nodiscard]] bool hasCallCounts(std::size_t valueCalls, std::size_t combinedCalls) const noexcept
+    {
+        return valueCalls_ == valueCalls && combinedCalls_ == combinedCalls;
+    }
 
     const Parameters params;
 
@@ -36,11 +45,23 @@ private:
     static constexpr double lower = -1.0;
     static constexpr double upper = 2.0;
 
-    Evaluation evaluate(double, const Parameters &p) const override
+    static double boundedValue(const Parameters &p)
     {
         if (!(lower <= p[0] && p[0] <= upper))
             std::abort();
-        return {p[0], {1.0}};
+        return p[0];
+    }
+
+    double valueAt(double, const Parameters &p) const override
+    {
+        ++valueCalls_;
+        return boundedValue(p);
+    }
+
+    Evaluation evaluate(double, const Parameters &p) const override
+    {
+        ++combinedCalls_;
+        return {boundedValue(p), {1.0}};
     }
 };
 
@@ -90,5 +111,11 @@ int main()
     const BoundedConstantFit lower(std::array<double, 3>{-5, -5, -5}, 10.0);
     if (upper.params[0] != 2.0 || lower.params[0] != -1.0)
         return 7;
+
+    // 每个样本在初始和候选误差中各求值一次，建方程时组合求值一次。
+    const std::array<double, 3> boundedSamples{6, 6, 6};
+    const BoundedConstantFit oneIteration(boundedSamples, -10.0, 1);
+    if (oneIteration.params[0] != 2.0 || !oneIteration.hasCallCounts(2 * boundedSamples.size(), boundedSamples.size()))
+        return 8;
     return 0;
 }

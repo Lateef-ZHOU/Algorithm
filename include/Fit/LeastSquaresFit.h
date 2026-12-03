@@ -40,6 +40,12 @@ protected:
 
     [[nodiscard]] virtual Evaluation evaluate(double x, const Parameters &params) const = 0;
 
+    // 只比较误差时用此入口，模型可覆写以省去偏导计算。
+    [[nodiscard]] virtual double valueAt(double x, const Parameters &params) const
+    {
+        return evaluate(x, params).value;
+    }
+
     // x 为零基采样下标。初值和候选参数都先投影到同一组闭区间，再交给模型。
     [[nodiscard]] Parameters fit(const std::span<const double> &y, const ParameterRanges &ranges,
                                  int maxIter = 50, double tol = 1e-6) const
@@ -106,7 +112,7 @@ private:
     {
         double sse = 0.0;
         for (std::size_t i = 0; i < y.size(); ++i) {
-            const double residual = y[i] - evaluate(static_cast<double>(i), params).value;
+            const double residual = y[i] - valueAt(static_cast<double>(i), params);
             sse += residual * residual;
         }
         return sse;

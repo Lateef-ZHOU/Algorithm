@@ -24,11 +24,22 @@ public:
     const Params params;
 
 private:
+    [[nodiscard]] static double gaussianKernel(double dx) noexcept
+    {
+        return std::exp(-0.5 * dx * dx);
+    }
+
+    [[nodiscard]] double valueAt(double x, const Parameters &coefficients) const noexcept override
+    {
+        const auto &[A, x0, w, d] = coefficients;
+        return A * gaussianKernel((x - x0) / w) + d;
+    }
+
     [[nodiscard]] Evaluation evaluate(double x, const Parameters &coefficients) const noexcept override
     {
         const auto &[A, x0, w, d] = coefficients;
         const double dx = (x - x0) / w;
-        const double expv = std::exp(-0.5 * dx * dx);
+        const double expv = gaussianKernel(dx);
         return {A * expv + d, {expv, A * expv * dx / w, A * expv * dx * dx / w, 1.0}};
     }
 

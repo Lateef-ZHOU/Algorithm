@@ -169,6 +169,15 @@ int main()
     const GaussFit fromTemporary{
         std::span<const double, sampleCount>{std::vector<double>(samples.begin(), samples.end())}};
     if (!expected(fromTemporary.params)) return 2;
+
+    const GaussianParams providedInitial{65.0, 11.5, 3.0, 2.0};
+    const std::span<const double, sampleCount> observed{samples};
+    const GaussFit withInitialOnly(observed, providedInitial, 0);
+    const auto [A, x0, w, d] = withInitialOnly.params;
+    if (A != providedInitial.A || x0 != providedInitial.x0 || w != providedInitial.w || d != providedInitial.d
+        || !expected(GaussFit(observed, providedInitial).params))
+        return 21;
+
     const GaussFit<1> single(std::array<double, 1>{7});
     static_assert(std::same_as<decltype(single.params), const GaussianParams>
         && std::same_as<decltype(fromArray.params), const GaussianParams>);

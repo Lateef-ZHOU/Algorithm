@@ -27,7 +27,11 @@ class GaussFit final : public LeastSquaresFit<4, SampleCount>
 public:
     // 基类构造完成后再拟合，算值调用可派发到本层。
     explicit GaussFit(std::span<const double, SampleCount> y, int maxIter = 50, double tol = 1e-6)
-        : params(fitGaussian(y, maxIter, tol)) {}
+        : GaussFit(y, estimateInitial(y), maxIter, tol) {}
+
+    explicit GaussFit(std::span<const double, SampleCount> y, const GaussianParams &initial,
+                      int maxIter = 50, double tol = 1e-6)
+        : params(fitGaussian(y, initial, maxIter, tol)) {}
 
     const GaussianParams params;
 
@@ -70,11 +74,11 @@ private:
         return evaluation;
     }
 
-    [[nodiscard]] GaussianParams fitGaussian(std::span<const double, SampleCount> y, int maxIter, double tol) const
+    [[nodiscard]] GaussianParams fitGaussian(std::span<const double, SampleCount> y, const GaussianParams &initial,
+                                              int maxIter, double tol) const
     {
         constexpr double infinity = std::numeric_limits<double>::infinity();
         constexpr double minWidth = 1e-6;
-        const GaussianParams initial = estimateInitial(y);
         const auto &[A, x0, w, d] = initial;
         try {
             const ParameterRanges ranges{{
@@ -85,7 +89,7 @@ private:
             }};
             return toParams(Base::fit(y, ranges, maxIter, tol));
         } catch (const std::domain_error &) {
-            // 预分析得到非有限初值时直接交回估计结果。
+            // 初值无法钳为有限值时交回该组初值。
             return initial;
         }
     }
